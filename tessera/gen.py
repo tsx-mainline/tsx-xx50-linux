@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Write the ESPHome configuration of Tessera for the TSS-752 (host platform).
+
+    gen.py <config-dir>
+
+<config-dir> holds the Tessera tree in tessera/ (build.sh puts it there) and
+gets the generated files:
+
+  tss752-host.yaml        the configuration that ESPHome compiles
+  host/packages/...       the host copy of packages/core.yaml and of the board
+                          chain (tss752.yaml and the files it includes)
+  host/chain.txt          the files of the chain and what the rewrite removed
+
+The rewrite uses the functions of tools/render/host.py of the Tessera tree
+(the host build of Tessera itself), so it follows the pinned commit. The
+differences to that host build: the display is tsx_drm and the touchscreen
+tsx_evdev (tsx-hw.yaml), the clock stays the Home Assistant time, there is no
+headless boot step and no render actions, and the sensor "IP address" gives
+the IPv4 address of the default route.
+Run it with the python of the ESPHome venv (PyYAML), with -I.
+"""
+import re
+import shutil
+import sys
+from pathlib import Path
+
+BOARD = 'tss752'
+NAME = 'tessera-tss752'
+API_PORT = 6054
+MAC = '02:00:00:00:00:50'
+HERE = Path(__file__).resolve().parent
+
+
+def fail(what):
+    raise SystemExit(f'gen.py: {what} changed shape in the Tessera tree; update tessera/gen.py')
+
+
+def core(host, tree):
+    """packages/core.yaml without the ESP32 parts (debug, Wi-Fi) and with a real IP sensor."""
+    text = (tree / 'packages' / 'core.yaml').read_text()
+    text, removed = host.drop_blocks(text, 'debug')
+    if len(removed) != 1:
+        fail('debug: of packages/core.yaml')
+    text, removed = host.drop_blocks(text, 'wifi')
+    if len(removed) != 1:
+        fail('wifi: of packages/core.yaml')
+    text = host.drop_items(text, 'sensor', lambda item: re.match(r'  - platform: (debug|wifi_signal)\b', item))
+    # The two PSRAM sensors read 0 on the host. tsx-hw.yaml has the memory
+    # sensors of the panel instead.
+    before = text
+    text = host.drop_items(text, 'sensor', lambda item: re.search(r'(?m)^    id: psram_(free|largest)$', item))
+    if text.count('id: psram_') != before.count('id: psram_') - 2:
+        fail('the PSRAM sensors of packages/core.yaml')
+    # The add-on reads "IP address" to find the screen: the address of the
+    # interface with the default route, as on a board with Wi-Fi.
+    text, n = re.subn(r'(?m)^  - platform: wifi_info\n(?:    #[^\n]*\n)*    ip_address:\n(?:      #[^\n]*\n)*'
+                      r'      id: (\w+)\n      name: "IP address"\n      entity_category: diagnostic\n',
+                      lambda m: f'  - platform: template\n    id: {m.group(1)}\n    name: "IP address"\n'
+                                f'    entity_category: diagnostic\n'
+                                f"    lambda: 'return {{tsx_tessera::default_ipv4()}};'\n"
+                                f'    update_interval: 60s\n', text)
+    if n != 1:
+        fail('the wifi_info IP sensor of packages/core.yaml')
+    if not re.search(r'(?m)^time:\n  - platform: homeassistant\n', text):
+        fail('the homeassistant time of packages/core.yaml')
+    return host.host_common(text)
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    conf = Path(sys.argv[1]).resolve()
+    tree = conf / 'tessera'
+    sys.path.insert(0, str(tree / 'tools' / 'render'))
+    import host  # noqa: E402  (tools/render/host.py of the Tessera tree)
+
+    board = tree / 'packages' / 'boards' / f'{BOARD}.yaml'
+    shutil.copyfile(HERE / f'{BOARD}.yaml', board)
+    out = conf / 'host'
+    shutil.rmtree(out, ignore_errors=True)
+    mirror = out / 'packages'
+    mirror.mkdir(parents=True)
+    chain = host.Chain()
+    host.walk(tree, board, mirror, chain)
+    # tsx-hw.yaml gives these ids. Another one means a new hardware part.
+    extra = set(chain.outputs) - {'gpio_backlight_pwm'}
+    extra |= set(chain.displays) - {'my_display'}
+    extra |= set(chain.touches) - {'ts_touch'}
+    if extra:
+        raise SystemExit(f'gen.py: the chain removed hardware with the ids {sorted(extra)}; add them to tsx-hw.yaml')
+    (mirror / 'core.yaml').write_text(core(host, tree))
+    (out / 'chain.txt').write_text('\n'.join([str(f) for f in chain.files] + [''] + chain.notes) + '\n')
+    shutil.copyfile(HERE / 'tsx-hw.yaml', conf / 'tsx-hw.yaml')
+    shutil.copyfile(HERE / 'tsx_tessera.h', conf / 'tsx_tessera.h')
+    (conf / f'{BOARD}-host.yaml').write_text(f'''# Tessera for the TSS-752 on the ESPHome host platform (tessera/gen.py).
+substitutions:
+  FONT_DIR: "tessera/fonts"
+  DEVICE_NAME: "{NAME}"
+  DEVICE_FRIENDLY_NAME: "Tessera TSS-752"
+
+packages:
+  core: !include host/packages/core.yaml
+  board: !include host/packages/boards/{BOARD}.yaml
+  tsx_hw: !include tsx-hw.yaml
+
+external_components:
+  - source:
+      type: local
+      path: tessera/components
+    components: [smart_display]
+  - source:
+      type: local
+      path: tsx-panel-app/components
+    components: [tsx_drm, tsx_evdev, tsx_leds]
+
+host:
+  mac_address: "{MAC}"
+
+api:
+  port: {API_PORT}
+  # The host program exits at a reboot: no restart without Home Assistant.
+  reboot_timeout: 0s
+  encryption:
+    key: !secret tessera_api_key
+''')
+    print(f'gen.py: {conf / f"{BOARD}-host.yaml"} ({len(chain.files)} files in the chain)')
+    for note in chain.notes:
+        print(f'   {note}')
+
+
+if __name__ == '__main__':
+    main()

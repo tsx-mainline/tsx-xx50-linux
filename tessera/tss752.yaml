@@ -1,0 +1,47 @@
+# tss752.yaml: the Tessera board file of the Crestron TSS-752 (xx50 family),
+# for the ESPHome host build of tessera/build.sh. gen.py puts it into
+# packages/boards/ of the Tessera tree, so the relative includes below are
+# the files of Tessera. The board shape is the one of the Waveshare
+# ESP32-S3-Touch-LCD-5 (800x480 lying down, 3x3 grid); the density is the one
+# of the 7-inch glass of the TSS-752.
+#
+# This file has no hardware blocks. The hardware is in tsx-hw.yaml: the
+# display tsx_drm (my_display), the touchscreen tsx_evdev (ts_touch) and the
+# backlight output gpio_backlight_pwm (sysfs).
+packages:
+  look: !include ../looks/standard.yaml
+  touch: !include ../features/capacitive-touch.yaml
+  backlight: !include ../features/backlight.yaml
+  camera: !include ../features/camera.yaml
+  self_test: !include ../features/self-test.yaml
+
+substitutions:
+  # The board that the screen reports ("Screen board"). The Tessera add-on
+  # knows only the boards of its own catalogue (boards.json). It gives camera
+  # tiles only to a board there with camera sizes, and it shows an unknown
+  # board as the CYD (2.8 inch, no pictures). The Waveshare
+  # ESP32-S3-Touch-LCD-7 has the same glass: 7 inch, 800x480, 133 dpi. The
+  # screen reports its own grid, dimming and standby, so these do not come
+  # from that board. The add-on cannot build or update this screen, because
+  # it has no profile YAML for it.
+  BOARD_ID: "waveshare7"
+  DEVICE_NAME: "tessera-tss752"
+  DEVICE_FRIENDLY_NAME: "Tessera TSS-752"
+  PANEL_W: "800"
+  PANEL_H: "480"
+  # 933 diagonal pixels over 7 inches.
+  DISPLAY_DPI: "133.279"
+  GRID_COLS: "3"
+  GRID_ROWS: "3"
+  GRID_COLS_PORTRAIT: "1"
+  GRID_ROWS_PORTRAIT: "5"
+  # The panel has 1 GiB of RAM: the limits of the boards with PSRAM.
+  SCREEN_MAX_TILES: "128"
+  SCREEN_MAX_PAGES: "24"
+  SCREEN_MAX_BAR_ITEMS: "12"
+  LVGL_BUFFER_SIZE: "12%"
+  # A page swipe must start this close to the left or right edge (Tessera:
+  # 32 px at 170 dpi, about 5 mm, so 25 px here). The TSS-752 has a bezel, and
+  # the first report of a quick finger comes 30 to 45 px in from the edge, so
+  # the narrow band missed most swipes. 64 px is about 12 mm.
+  EDGE_SWIPE_BAND_PX: "64"

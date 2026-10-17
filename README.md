@@ -47,6 +47,8 @@ models and their status are in [docs/compatibility.md](docs/compatibility.md).
 - [docs/build.md](docs/build.md): build from source, the tests, CI and the
   release assets.
 - [docs/compatibility.md](docs/compatibility.md): the xx50 models.
+- [docs/tessera.md](docs/tessera.md): a trial build of Tessera as the screen
+  program.
 
 ## The card image
 
