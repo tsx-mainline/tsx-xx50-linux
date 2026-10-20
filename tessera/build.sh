@@ -29,7 +29,7 @@
 #   5. An armv7 Alpine 3.24 container compiles it with
 #      esphome-lvgl/compile.sh (PlatformIO "native").
 # Output: <work-dir>/tessera-tss752, stripped. The panel needs the packages
-# libdrm and libstdc++.
+# libdrm, libjpeg-turbo and libstdc++.
 set -eu
 [ "${1:-}" != -h ] || { awk 'NR > 1 && !/^#/ {exit} NR > 1 {print}' "$0"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -43,7 +43,9 @@ TESSERA_COMMIT=9f6ab3c68d420f454fb905466696063b1d789049
 VER=${ESPHOME_VERSION:-2026.9.1}
 PIO=${PIO_VERSION:-6.1.19}
 VENV=${ESPHOME_VENV:-$WORK/venv}
-IMG=tsx-xx50-esphome:armv7-pio$PIO
+# The image of the panel app (esphome-lvgl/build.sh) with libjpeg-turbo-dev for
+# the live camera view.
+IMG=tsx-xx50-tessera:armv7-pio$PIO
 NAME=tessera-tss752
 COMMON=${TSX_COMMON:-$HERE/../../tsx-linux-common}
 [ -f "$COMMON/panel-app/esphome/patches/host-mac.patch" ] || { echo "ERROR: no panel-app/esphome in $COMMON (set TSX_COMMON)" >&2; exit 1; }
@@ -67,7 +69,7 @@ echo "== armv7 build image $IMG"
 if ! docker image inspect "$IMG" >/dev/null 2>&1; then
 	docker pull -q --platform linux/arm/v7 alpine:3.24 >/dev/null
 	printf '%s\n' 'FROM alpine:3.24' \
-		'RUN apk add --no-cache build-base libdrm-dev python3 py3-pip git' \
+		'RUN apk add --no-cache build-base libdrm-dev libjpeg-turbo-dev python3 py3-pip git' \
 		"RUN python3 -m venv /opt/pio && /opt/pio/bin/pip install --no-cache-dir platformio==$PIO" \
 		'ENV PATH=/opt/pio/bin:$PATH PLATFORMIO_CORE_DIR=/pio-core' |
 		docker build --platform linux/arm/v7 -q -t "$IMG" - >/dev/null

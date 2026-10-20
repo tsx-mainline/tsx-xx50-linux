@@ -15,8 +15,9 @@ The rewrite uses the functions of tools/render/host.py of the Tessera tree
 (the host build of Tessera itself), so it follows the pinned commit. The
 differences to that host build: the display is tsx_drm and the touchscreen
 tsx_evdev (tsx-hw.yaml), the clock stays the Home Assistant time, there is no
-headless boot step and no render actions, and the sensor "IP address" gives
-the IPv4 address of the default route.
+headless boot step and no render actions, the sensor "IP address" gives
+the IPv4 address of the default route, and the live camera view works
+(live_view_host.cpp goes into components/smart_display/).
 Run it with the python of the ESPHome venv (PyYAML), with -I.
 """
 import re
@@ -76,6 +77,12 @@ def main():
 
     board = tree / 'packages' / 'boards' / f'{BOARD}.yaml'
     shutil.copyfile(HERE / f'{BOARD}.yaml', board)
+    # The live camera view of the host program (live_view_host.cpp). patches/0001-live-view-host.patch keeps the P4
+    # code of live_view.cpp out of a host build and turns this file on.
+    smart = tree / 'components' / 'smart_display'
+    if 'defined(USE_ESP32)' not in (smart / 'live_view.cpp').read_text():
+        raise SystemExit('gen.py: components/smart_display/live_view.cpp has no patches/0001-live-view-host.patch')
+    shutil.copyfile(HERE / 'live_view_host.cpp', smart / 'live_view_host.cpp')
     out = conf / 'host'
     shutil.rmtree(out, ignore_errors=True)
     mirror = out / 'packages'

@@ -31,7 +31,8 @@ the patches. This repository does not contain Tessera source.
 | `tessera/tss752.yaml` | The Tessera board file of the TSS-752 (`BOARD_ID` `tss752`). |
 | `tessera/tsx-hw.yaml` | The display, the touchscreen and the backlight output. |
 | `tessera/tsx_tessera.h` | The backlight write and the IP address of the default route. |
-| `tessera/patches/` | Patches to Tessera, applied in name order. The pinned tag needs none: it compiles for armv7 with no change. |
+| `tessera/live_view_host.cpp` | The live camera view of the program (see "Live camera view"). |
+| `tessera/patches/` | Patches to Tessera, applied in name order. `0001-live-view-host.patch` turns on the live camera view. |
 | `tessera/send-layout.py` | Sends a demo layout to the running program. |
 
 `gen.py` uses the functions of `tools/render/host.py` of the Tessera tree.
@@ -43,6 +44,9 @@ of the Tessera packages:
 - The `debug` component and its heap sensor.
 - The two PSRAM sensors. They read 0 on the host.
 - The `wifi` block and the Wi-Fi signal sensor.
+
+`gen.py` also copies `live_view_host.cpp` into `components/smart_display/`
+of the Tessera tree.
 
 `gen.py` replaces the Wi-Fi IP sensor with a template sensor. The time
 stays `platform: homeassistant`.
@@ -138,7 +142,7 @@ machine. The key is in the program, so keep the program private too.
 
 ## Run
 
-The program needs the packages `libdrm` and `libstdc++`. It must be the
+The program needs the packages `libdrm`, `libjpeg-turbo` and `libstdc++`. It must be the
 only program on the display, so stop the panel app first. Run it as root,
 because it writes the backlight in sysfs.
 
@@ -166,6 +170,62 @@ The program uses these parts of the panel:
 
 The program does not restart itself. When ESPHome asks for a restart, for
 example from the restart button in Home Assistant, the program stops.
+
+## Live camera view
+
+The Tessera firmware has a live camera view only for the ESP32-P4 boards.
+The program has its own live view in `tessera/live_view_host.cpp`. The
+patch `patches/0001-live-view-host.patch` keeps the P4 code out of the
+host build, turns on the live view and links libjpeg-turbo.
+
+In its hello, the program tells the add-on that it has the feature `live`.
+Then the editor offers the pace "Live" for the camera tiles of this screen.
+For this screen, Live is also the default pace of a camera tile.
+
+A camera can be live in two places:
+
+- Full screen: the picture fills the area below the top bar (800x421).
+- On a camera tile with the pace Live: the picture fills the card. The
+  program adds the rounded corners, the shade and the name of the tile.
+
+The add-on sends a stream of JPEG pictures for each live camera. The
+program does these steps for each stream:
+
+1. A thread reads the pictures of the stream.
+2. libjpeg-turbo decodes each picture to RGB565 near the size of its area.
+   The decoder makes a small picture up to 2 times larger.
+3. The thread scales the picture to its area (nearest pixel) and adds the
+   look of the tile.
+4. The main loop writes the newest picture into the screen copy of
+   `tsx_drm`. The next page flip shows it.
+
+When a new picture comes before the main loop wrote the last one, the new
+picture replaces it. The log line of a stream counts these pictures. While
+a stream shows pictures, LVGL does not draw in the area of the stream. The
+stream stops when a card, an alert or the settings page comes over its
+area.
+
+Measured on the TSS-752 with a public traffic camera (320x240, 10 KB a
+picture), full screen:
+
+| Item | Value |
+|---|---|
+| Decode (to 560x420) | 13 to 27 ms |
+| Scale to the area | 4 ms |
+| Write into the screen copy | 2 ms |
+| From the last byte of a picture to the screen copy | 20 to 33 ms |
+| From the screen copy to the display | 17 ms or less (the next page flip) |
+| First picture after the camera opens | 50 to 330 ms |
+| CPU of the program | 5 % |
+
+Limits:
+
+- The firmware stops a stream that sends no data for 6 seconds. After
+  three stops, the view shows a still every 4 seconds, as on a P4. Some
+  cameras make a new picture only every 8 to 14 seconds. The add-on sends
+  a picture only when the camera has a new one. Thus such a camera is live
+  for about 18 seconds, and then it shows stills.
+- The live view has no sound.
 
 ## Home Assistant
 
@@ -223,7 +283,6 @@ screen, it sends its own layout again after some minutes.
 - Sound. The board file has no audio feature.
 - The touch calibration of Tessera. The touch range comes from the input
   device.
-- Camera pictures: the board file has the camera feature, and the host
-  build downloads the pictures with sockets. This is not tested.
+- Sound of a live camera. The program has no speaker for Tessera.
 - A dark screen turns only the backlight off. The display output stays
   on.
