@@ -24,6 +24,12 @@ holds the values of one board path.
 | TSW-552 | not known | `TSW550` (probably) | Not supported | |
 | TSW-1052 | not known | `TSW1050` (probably) | Not supported | Another touch controller, with no mainline driver. |
 
+## Panel app
+
+The panel app is Tessera ([tessera.md](tessera.md)). Tessera and the live
+camera view are tested on the TSS-752 only. The TSW-752 has the same
+status as in the table above.
+
 ## Card
 
 | Item | Status | Notes |

@@ -69,26 +69,33 @@ The image also gets the GPU firmware `qcom/yamato_pm4.fw` and
 ## Panel app program
 
 ```sh
-esphome-lvgl/build.sh esphome-lvgl/panel-app.yaml out/esphome-lvgl
+tessera/build.sh out/tessera
 ```
 
-The YAML of the board is `esphome-lvgl/panel-app.yaml`. The generic part
-(the components, the fonts, the API) is in `panel-app/esphome` of
-tsx-linux-common. `TSX_COMMON` names that checkout. `COMMON_REF` holds the
-tag of tsx-linux-common that CI and a release use.
+The panel app is Tessera. `tessera/build.sh` gets Tessera at a pinned tag,
+writes the ESPHome configuration for the TSS-752 and compiles the program
+`out/tessera/tsx-panel-app`. The components `tsx_runtime`, `tsx_drm`,
+`tsx_evdev` and `tsx_leds` and the patch `host-mac.patch` are in
+`panel-app/esphome` of tsx-linux-common. `TSX_COMMON` names that checkout.
+`COMMON_REF` holds the tag of tsx-linux-common that CI and a release use.
+See [tessera.md](tessera.md).
 
 The build has three parts:
 
 1. ESPHome (in a Python venv on the host) writes the C++ project.
 2. The script changes the paths of the host in the project to relative
    paths, or to the placeholder `@PROJECT_DIR@`.
-3. `esphome-lvgl/compile.sh` compiles the project with PlatformIO in an
-   armv7 Alpine container.
+3. `tessera/compile.sh` compiles the project with PlatformIO in an
+   armv7 Alpine container. It links libdrm and libjpeg-turbo.
 
-`esphome-lvgl/mksource.sh` packs the project as
-`tsx-xx50-panel-app-src-<version>.tar.gz`. The package tsx-xx50-panel-app
-of tsx-aports compiles the program from this archive with `compile.sh`,
-inside abuild.
+`tessera/mksource.sh` packs the project as
+`tsx-xx50-panel-app-src-<version>.tar.gz`, with `LICENSE`, `NOTICE` and the
+source for the AGPL. The package tsx-xx50-panel-app of tsx-aports compiles
+the program from this archive with `compile.sh`, inside abuild.
+
+The classic panel app (`esphome-lvgl/`) is not in a release. To build it,
+run `esphome-lvgl/build.sh esphome-lvgl/panel-app.yaml out/esphome-lvgl`.
+[tessera.md](tessera.md) tells how to install it on a panel.
 
 The program holds no value of one panel. The service gives it the name, the
 MAC and the API key at start ([userland.md](userland.md), "Panel app").
@@ -128,7 +135,7 @@ The workflows run on the arm64 runner `ubuntu-24.04-arm`.
 |---|---|---|
 | `tests.yml` | push, pull request | `ci/lint.sh`, the host tests with busybox sh (and `test-update-card.sh` with dash) |
 | `kernel.yml` | push, pull request | The kernel of `kernel/KERNEL_REV`, the ramdisk and the rescue system |
-| `panel-app.yml` | push, pull request | The panel app program and its source archive |
+| `panel-app.yml` | push, pull request | The panel app program (Tessera) and its source archive, and a build of the classic panel app |
 | `release.yml` | tag `v*`, manual | The release assets (below) |
 
 ## Release
@@ -142,7 +149,7 @@ A release has two tags on the same commit:
 | Asset | Content | User |
 |---|---|---|
 | `tsx-xx50-kernel-lts-bundle.tar.zst` | uImage, uInitrd, `tsx-xx50-rescue.img`, the DTB, the modules, `kernel.release`, `kernel.commit`, `CHECKSUMS.sha256` | the package tsx-xx50-kernel-lts |
-| `tsx-xx50-panel-app-src-<version>.tar.gz` | the generated C++ project of the panel app, `compile.sh`, `BUILDINFO` | the package tsx-xx50-panel-app |
+| `tsx-xx50-panel-app-src-<version>.tar.gz` | the generated C++ project of the panel app (Tessera), `compile.sh`, `BUILDINFO`, `LICENSE`, `NOTICE`, the source for the AGPL | the package tsx-xx50-panel-app |
 | `tsx-xx50-panel-app-<version>.tar.gz` | the program that CI compiled, with `BUILDINFO` | a check |
 | `tsx-xx50-card-parts.tar.zst` | `kernel/uImage`, `work/uInitrd`, `work/tsx-xx50-rescue.img`, `work/rootfs.ext4`, `work/data.ext4`, `rootfs.manifest` | `image/mkcard.sh` |
 | `SHA256SUMS` | the sha256 of each asset | |

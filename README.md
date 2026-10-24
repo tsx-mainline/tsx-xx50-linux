@@ -5,7 +5,7 @@ Cortex-A8 core). The supported panel is the TSS-752. The panel starts from
 an SD card: the stock U-Boot of the card starts a mainline 6.18 kernel and
 an Alpine armv7 root file system. The root file system has the shared TSX
 userland (tsx-linux-common), the xx50 board layer and the panel app. The
-panel app shows Home Assistant cards on the screen with no browser.
+panel app (Tessera) shows Home Assistant tiles on the screen with no browser.
 
 The card image does not change the panel. To go back to the Crestron
 firmware, put the stock SD card back in the panel.
@@ -25,10 +25,10 @@ firmware, put the stock SD card back in the panel.
 | GPU | Z430 (Adreno 200) with `drm/msm` and Mesa freedreno, OpenGL ES 2.0. |
 | Audio playback | TLV320AIC3204 codec and the speaker amplifier, tested by ear. One volume for the setup page, Home Assistant and the settings overlay. The Sendspin player for Music Assistant is an optional package. |
 | Audio capture | The digital microphone, tested at 16 kHz. No voice service uses it. |
-| Panel app | Home Assistant cards, the settings overlay, screen dim and off, the light bars and the keys as Home Assistant entities. |
-| Setup page | Log in with Home Assistant or the pairing code on the screen, the panel settings, live screen and light controls, the layout editor. |
+| Panel app | Tessera: tiles, pages, camera tiles with a live view, screen standby, the light bars and the keys as Home Assistant entities. The Tessera add-on in Home Assistant sets the layout. See [docs/tessera.md](docs/tessera.md). |
+| Setup page | Log in with Home Assistant or the pairing code on the screen, the panel settings, live screen and light controls. The layout editor does not set the layout of Tessera. |
 | Rescue system | Starts after two failed boots, from `tsx-boot-rescue`, from a `RESCUE` file on TSXLOG or with a touch held for 3 s at the boot splash. ssh login, repair tools, backup of the panel data. See [docs/recovery.md](docs/recovery.md). |
-| Updates | Automatic package updates from the TSX package repository (`tsx-autoupdate`: automatic mode 03:00 to 05:00 with the screen off, or manual mode with Install in Home Assistant). `image/update-card.sh` for a new image on a card that keeps its data. |
+| Updates | Automatic package updates from the TSX package repository (`tsx-autoupdate`: automatic mode 03:00 to 05:00 with the screen dark, or manual mode with Install in Home Assistant). `image/update-card.sh` for a new image on a card that keeps its data. |
 
 The hardware details are in [docs/hardware.md](docs/hardware.md). The
 models and their status are in [docs/compatibility.md](docs/compatibility.md).
@@ -47,8 +47,8 @@ models and their status are in [docs/compatibility.md](docs/compatibility.md).
 - [docs/build.md](docs/build.md): build from source, the tests, CI and the
   release assets.
 - [docs/compatibility.md](docs/compatibility.md): the xx50 models.
-- [docs/tessera.md](docs/tessera.md): a trial build of Tessera as the screen
-  program.
+- [docs/tessera.md](docs/tessera.md): the panel app (Tessera): the build, the
+  licence, what other services see and how to use the classic panel app.
 
 ## The card image
 

@@ -107,8 +107,9 @@ kernel start.
 ## What to look for on the screen
 
 - The Crestron logo of U-Boot, then the boot splash (Tux, "TSX-LINUX" and
-  "starting"), then the panel app: a big clock. Until Home Assistant sends
-  the time, the clock shows `--:--`.
+  "starting"), then the panel app (Tessera). A new panel has no layout. The
+  screen tells that Home Assistant has not set it up. The Tessera add-on sends
+  the layout after you add the panel to Home Assistant.
 - A bar at the top of the screen with the setup address and a code. A new
   panel shows it until the first save of the setup page.
 - The boot splash stays: the kernel runs, but the panel app did not start.
@@ -126,7 +127,7 @@ kernel start.
    choose one) and the ssh key for root.
 4. Make the API encryption key of the panel app, and copy it.
 5. Save.
-6. Add the panel to Home Assistant ([userland.md](userland.md), "Panel app").
+6. Add the panel to Home Assistant ([tessera.md](tessera.md), "Home Assistant").
 
 ## Log in with ssh
 

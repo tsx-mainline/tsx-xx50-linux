@@ -1,39 +1,61 @@
-# Tessera on the TSS-752
-
-Status: trial. The build is not a part of the card image or of a release.
+# The panel app: Tessera
 
 [Tessera](https://github.com/MaxGramser/homeassistant_espscreen) (formerly
-"ESP Screens") is a touch-screen firmware for Home Assistant. It is an
-ESPHome configuration with LVGL and the C++ component `smart_display`. A
-Home Assistant add-on of the same project sends the layout and the entity
-states to the screen.
+"ESP Screens") is the panel app of the xx50 panels. It is a touch-screen
+firmware for Home Assistant. It is an ESPHome configuration with LVGL and the
+C++ component `smart_display`. A Home Assistant add-on of the same project
+sends the layout and the entity states to the screen.
 
 The folder `tessera/` builds Tessera as an ESPHome host program for the
 TSS-752. The program draws on the display with `tsx_drm` and reads the
 touch with `tsx_evdev` of tsx-linux-common (see `docs/panel-accel.md` of
-tsx-linux-common). It does not replace the panel app. It runs instead of
-it, for a test.
+tsx-linux-common). The package tsx-xx50-panel-app has this program, and the
+service `tsx-panel-app` runs it.
+
+The first panel app of this repository, the classic panel app, shows cards
+from a JSON layout file. It is not part of a release any more. See "The
+classic panel app".
 
 ## Licence
 
-Tessera is AGPL-3.0. The program that `tessera/build.sh` makes contains
-Tessera, so the program is AGPL-3.0. If you give the program to another
-person, also give the source: the Tessera tag, the files of `tessera/` and
-the patches. This repository does not contain Tessera source.
-`tessera/build.sh` gets it from GitHub at each build.
+Tessera is AGPL-3.0-or-later ("version 3 of the License or, at your option,
+any later version", `NOTICE` of Tessera). The program contains Tessera, the
+C++ code of ESPHome (GPL-3.0-or-later) and LVGL (MIT). The program as a
+whole is AGPL-3.0-or-later. The fonts in the program keep their own licences:
+Roboto and Montserrat are SIL OFL 1.1, and Material Design Icons are
+Apache-2.0.
+
+The source archive of a release, `tsx-xx50-panel-app-src-<version>.tar.gz`,
+has the corresponding source of the program:
+
+- The generated C++ project and `compile.sh`.
+- `LICENSE` and `NOTICE` of Tessera.
+- `BUILDINFO`: the versions and the commits of tsx-xx50-linux,
+  tsx-linux-common and Tessera, and the sha256 of the program.
+- `source/tessera-<commit>.tar.gz`: Tessera at the pinned commit.
+- `source/tsx-xx50-tessera-files.tar.gz`: the folder `tessera/` of this
+  repository (the patches, the configuration, the host code and the build
+  scripts).
+
+The package tsx-xx50-panel-app installs `LICENSE` and `NOTICE` in
+`/usr/share/licenses/tsx-xx50-panel-app`. A user who talks to the program
+over the network can get the source from the release of the same version.
+The release is on the page of this repository.
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `tessera/build.sh` | Gets Tessera, writes the configuration, generates and compiles the program. |
+| `tessera/mksource.sh` | Packs the generated project and the source as the source archive of the package. |
+| `tessera/compile.sh` | Compiles a generated project with PlatformIO. The package build uses it. |
 | `tessera/gen.py` | Writes the ESPHome configuration from the Tessera tree. |
-| `tessera/tss752.yaml` | The Tessera board file of the TSS-752 (`BOARD_ID` `tss752`). |
-| `tessera/tsx-hw.yaml` | The display, the touchscreen and the backlight output. |
-| `tessera/tsx_tessera.h` | The backlight write and the IP address of the default route. |
+| `tessera/tss752.yaml` | The Tessera board file of the TSS-752 (`BOARD_ID` `waveshare7`). |
+| `tessera/tsx-hw.yaml` | The display, the touchscreen, the backlight, the keys, the light bars and the link to the other services of the panel. |
+| `tessera/tsx_tessera.h` | The helpers of `tsx-hw.yaml`: the backlight write, the memory figures, the state files and the control folder. |
 | `tessera/live_view_host.cpp` | The live camera view of the program (see "Live camera view"). |
 | `tessera/patches/` | Patches to Tessera, applied in name order. `0001-live-view-host.patch` turns on the live camera view. |
-| `tessera/send-layout.py` | Sends a demo layout to the running program. |
+| `tessera/send-layout.py` | A test tool. It sends a demo layout to the running program. |
 
 `gen.py` uses the functions of `tools/render/host.py` of the Tessera tree.
 That file is the host build of Tessera itself. `gen.py` removes these parts
@@ -45,16 +67,37 @@ of the Tessera packages:
 - The two PSRAM sensors. They read 0 on the host.
 - The `wifi` block and the Wi-Fi signal sensor.
 
-`gen.py` also copies `live_view_host.cpp` into `components/smart_display/`
-of the Tessera tree.
-
 `gen.py` replaces the Wi-Fi IP sensor with a template sensor. The time
-stays `platform: homeassistant`.
+stays `platform: homeassistant`. It also copies `live_view_host.cpp` into
+`components/smart_display/` of the Tessera tree.
+
+## Identity and API key
+
+The program has no value of one panel. It is the same program for every xx50
+panel. The service `tsx-panel-app` gives the values at each start (see
+`docs/panel-app.md` of tsx-linux-common, "Identity and API key"):
+
+| Value | Source | Fallback in the program |
+|---|---|---|
+| Device name | `TSX_PANEL_APP_NAME` | `tsx-xx50-panel` |
+| Friendly name | `TSX_PANEL_APP_FRIENDLY_NAME` | `xx50 panel` |
+| MAC | `TSX_PANEL_APP_MAC` (`host-mac.patch` of tsx-linux-common) | `02:00:00:00:00:00` |
+| API key | the file `/run/tsx/esphome.key` (the component `tsx_runtime`) | none: the program makes a random key, and no client can connect |
+| API port | 6053 | 6053 |
+
+`gen.py` writes a placeholder key in `api:`. It is not a secret. It makes
+ESPHome build the encrypted API, and `tsx_runtime` replaces it at start.
+The program reads the key file again every 5 seconds. Do not add an
+`!secret` or a key to the configuration. The sensor "Device name" and the
+name on the settings page of the screen show the name from the service.
+
+The service runs the program as the user `tsx-panel-app`, because the program
+has the text `TSX_PANEL_APP_OUT_DIR`. That user is in the groups `video`,
+`input` and `audio`.
 
 ## Keys and light bars
 
 `tsx-hw.yaml` adds the front-panel keys and the light bars of the TSS-752.
-They work as in the panel app of this repository.
 
 The light bars are the lights "Light bar left" and "Light bar right" in
 Home Assistant (component `tsx_leds`). They are off after each start.
@@ -109,6 +152,31 @@ Do not add an `on_boot` to `tsx-hw.yaml`. The `on_boot` of the Tessera
 `core.yaml` is one mapping, not a list, so a second `on_boot` replaces it.
 Then the firmware does not start its screen, and it refuses all tiles.
 
+## What other services see
+
+The classic panel app wrote files and read commands for other services of the
+panel. Tessera does not do this by itself. `tsx-hw.yaml` and `tsx_tessera.h`
+do the cheap parts, so that the services stay correct. Every 500 ms the
+program reads the control folder and writes the state files when they change.
+
+| Consumer | What it uses | With Tessera |
+|---|---|---|
+| tsx-autoupdate, install time | `/run/tsx-idled.state` | Replaced. The program writes `blank` while the screen is dark (standby at level 0, or Sleep), else `on LEVEL`. An automatic install starts only while the screen is dark. Set "Standby brightness" to 0 for this. With a higher standby level, install from Home Assistant or run `tsx-autoupdate now`. |
+| tsx-autoupdate, check after an update restart | `/run/tsx/panel-app.state` | Replaced. The program writes `pid`, `started`, `first_frame`, `ha_connected` and `ha`. `first_frame` is the time of the first 500 ms tick of the program, so it is a little later than the real first frame. |
+| tsx-panelctl `has panel-app`, `get backlight-pct`, `dim-timeout`, `dim-level`, `lights`, `state` | `/run/tsx/panel-app/screen.state` | Replaced. The program writes `screen` (on, dim, off), `backlight` (Normal brightness), `dim-timeout` (Standby after, 0 without auto standby), `dim-level` (Standby brightness, at least 1), `blank-timeout` (always 0) and `lights`. |
+| tsx-panelctl `send blank`, `brightness-pct`, `lights` (the setup page, scripts) | `/run/tsx/panel-app/control.d` | Replaced. `screen off` presses Sleep, `screen on` presses Wake, `backlight P` sets Normal brightness (at least 5 %), `lights` sets both light bars. |
+| tsx-config `DIM_TIMEOUT`, `DIM_LEVEL`, `BLANK_TIMEOUT` | `/run/tsx/panel-app/dim-timeout` and the other value files | Lost. The program does not read them. Tessera keeps its own settings: the Home Assistant entities "Standby after" and "Standby brightness", and its settings page. The values of the setup page have no effect. |
+| Layout editor of the setup page (`panel_layout.py`), `tsx-layout-check`, `/var/lib/tsx/panel-layout.json`, `/etc/tsx/panel-layout.json` | `/run/tsx/panel-app/app/entities.json` and the layout file | Lost. The program does not write `entities.json` and does not read a layout file. The add-on of Tessera sends the layout. The actions `set_layout` and `get_layout` and the sensor "Layout hash" do not exist. |
+| Home Assistant update entities (Update, Restart required, Restart, Update mode, Automatic restart) | `/run/tsx/update.state`, the FIFO of tsx-panelctl | Lost. Tessera has no such entities. The updates themselves still run (`UPDATE_MODE` of `panel.conf`, `tsx-autoupdate status`, the setup page). Install an update from the setup page or with `tsx-autoupdate now`. |
+| Volume entity and the volume slider of the overlay | the sound card, the FIFO of tsx-panelctl | Lost. Tessera has no volume entity. `tsx-panelctl send volume N` and the setup page still set the volume of the panel. |
+| Setup banner | `/run/tsx-setup/screen.json` | Replaced. While the pairing code works, the program shows a blue bar at the top of the screen: `Setup: http://ADDRESS:PORT/setup    Code: CODE`. It checks the file every 2 seconds and hides the bar when the file is older than 30 seconds. The bar takes no touch. The power key opens the settings page of Tessera, not the setup window. Open the setup window with `tsx-config setup` over ssh. |
+| Sensor "Last boot", CPU boost (`CPUFREQ_BOOST_MS`), CPU at the lowest point with a dark screen | the program | Lost. Tessera has no such function. The governor `ondemand` of `tsx-cpufreq` still works. |
+| The `snapshot` test aid | `touch /run/tsx/panel-app/app/snapshot` | Works. The program writes a BMP file in `$ESPHOME_SNAPSHOT_DIR` within 2 seconds. |
+
+The program does not use the FIFO of tsx-panelctl. It sends no command to it.
+The restart button of ESPHome stops the program, and the service starts it
+again after 5 seconds.
+
 ## Version
 
 `tessera/build.sh` pins these values:
@@ -127,35 +195,39 @@ the add-on.
 
 ## Build
 
-Requirements: the same as for the panel app ([build.md](build.md)), and
-tsx-linux-common at the tag of `COMMON_REF`.
+Requirements: the same as for the other builds ([build.md](build.md)),
+tsx-linux-common at the tag of `COMMON_REF`, and docker for the armv7 Alpine
+container.
 
 1. Make a work folder.
-2. Make the API key file in the work folder:
-   `(umask 077; printf 'tessera_api_key: "%s"\n' "$(openssl rand -base64 32)" > <work-dir>/secrets.yaml)`
-3. Build:
+2. Build:
    `TSX_COMMON=../tsx-linux-common tessera/build.sh <work-dir>`
+3. To make the source archive, run:
+   `TSX_COMMON=../tsx-linux-common tessera/mksource.sh <work-dir> <out-dir> <version>`
 
-The program is `<work-dir>/tessera-tss752`, stripped. Set `ESPHOME_VENV`
-to use an ESPHome venv that you have. Keep `secrets.yaml` only on the build
-machine. The key is in the program, so keep the program private too.
+The program is `<work-dir>/tsx-panel-app`, stripped. Set `ESPHOME_VENV`
+to use an ESPHome venv that you have. The program has no secret, so the
+program and the archive can be public.
+
+The package build compiles the archive with `compile.sh`. To test the
+archive, unpack it in an empty folder and run `sh compile.sh . /tmp/out` in
+the armv7 build container. The container needs `build-base`, `libdrm-dev`,
+`libjpeg-turbo-dev` and PlatformIO.
 
 ## Run
 
-The program needs the packages `libdrm`, `libjpeg-turbo` and `libstdc++`. It must be the
-only program on the display, so stop the panel app first. Run it as root,
-because it writes the backlight in sysfs.
+The package tsx-xx50-panel-app puts the program at
+`/usr/local/bin/tsx-panel-app`. The service runs it:
 
-1. Stop the panel app: `rc-service tsx-panel-app stop`
-2. Start the program:
-   `TSX_PANEL_APP_MAC=<mac> ESPHOME_PREFDIR=/tmp/tessera-prefs ./tessera-tss752`
-3. To stop the program, push Ctrl-C.
-4. Start the panel app again: `rc-service tsx-panel-app start`
+- `rc-service tsx-panel-app status | restart | stop`
+- the log: `/var/log/tsx-panel-app.log`
 
-To get a picture of the screen, set `ESPHOME_SNAPSHOT_DIR` (for example
-`/tmp/tessera-snap`) when you start the program. Then, as root, touch the
-file `/run/tsx/panel-app.snapshot`. In 2 seconds or less, the program
-removes the file and writes the screen as a BMP file in that folder.
+To test a program that you built, stop the service, copy the program to
+`/usr/local/bin/tsx-panel-app` (keep the old file) and start the service.
+
+To get a picture of the screen, as root, touch the file
+`/run/tsx/panel-app/app/snapshot`. In 2 seconds or less, the program removes
+the file and writes the screen as a BMP file in `/tmp/panel-app-snapshots`.
 
 The program uses these parts of the panel:
 
@@ -164,12 +236,7 @@ The program uses these parts of the panel:
 | Display | The first `/dev/dri/card*` with a connected output (`/dev/dri/card0`). |
 | Touch | The input device with `ft5x06` in its name. |
 | Backlight | `$TSX_BACKLIGHT`, else the first folder in `/sys/class/backlight`. |
-| API port | 6054. The panel app uses 6053. |
-| MAC | `TSX_PANEL_APP_MAC`, else `02:00:00:00:00:50`. Use a MAC that is not the one of the panel app. |
-| Preferences | `$ESPHOME_PREFDIR/tessera-tss752.prefs`, else `$HOME/.esphome/prefs/tessera-tss752.prefs`. |
-
-The program does not restart itself. When ESPHome asks for a restart, for
-example from the restart button in Home Assistant, the program stops.
+| Preferences | `$ESPHOME_PREFDIR/<device name>.prefs`. |
 
 ## Live camera view
 
@@ -229,12 +296,17 @@ Limits:
 
 ## Home Assistant
 
-1. Add the ESPHome integration with the address of the panel and port
-   6054.
-2. Give the API key of `secrets.yaml`.
+1. Set the API encryption key on the setup page ("Make a new key", then
+   copy the key).
+2. Add the ESPHome integration with the address of the panel and port
+   6053.
+3. Give the API key.
+4. Install the Tessera add-on, and let it manage the screen.
 
-The device name is `tessera-tss752`. The action of the screen is
-`esphome.tessera_tss752_screen_message`.
+The device name is the host name of the panel in lowercase, for example
+`tss-752-00005e00532a`. The service writes it at the first start to
+`/var/lib/tsx/panel-app.conf`. The action of the screen is
+`esphome.<device name>_screen_message`.
 
 The Tessera add-on finds a screen through these entities: the text "Tile
 settings" and the text sensors "Device name", "Screen firmware", "Screen
@@ -254,28 +326,51 @@ response.
 
 The Tessera add-on must never build or update this screen. The add-on
 builds ESP32 firmware, and the program has no OTA. Do not put an ESPHome
-YAML file with the name `tessera-tss752` in the ESPHome folder of Home
-Assistant (`/config/esphome`).
+YAML file with the name of the panel in the ESPHome folder of Home
+Assistant (`/config/esphome`). An update of the program is an update of the
+package tsx-xx50-panel-app.
 
-## Demo layout
+## Test tool: demo layout
 
 `tessera/send-layout.py` sends a layout with a clock, a weather card, a
 sensor value and a sensor history graph. The states are demo values. No
-tile of the layout operates a device.
+tile of the layout operates a device. Use it only on a panel that the
+add-on does not manage. The add-on sends its own layout again after some
+minutes.
 
 ```
 python3 tessera/send-layout.py --tessera <work-dir>/config/tessera \
-    --host <panel address> --secrets <work-dir>/secrets.yaml
+    --host <panel address> --key-file <file with the API key>
 ```
 
-The script needs aioesphomeapi. It uses the message code of the Tessera
+The key file has the key as in `/run/tsx/esphome.key` on the panel. The
+script needs aioesphomeapi. It uses the message code of the Tessera
 add-on in `screen_manager/app` of the Tessera tree. The `--dry-run` option
-makes the messages and does not connect. When the Tessera add-on knows the
-screen, it sends its own layout again after some minutes.
+makes the messages and does not connect.
+
+## The classic panel app
+
+The folder `esphome-lvgl/` has the classic panel app (the component
+`tsx_cards` of tsx-linux-common, `esphome-lvgl/panel-app.yaml`). No package
+and no release has it. It stays in the repository, and CI builds it. To use
+it on a panel:
+
+1. Build it: `esphome-lvgl/build.sh esphome-lvgl/panel-app.yaml out/esphome-lvgl`
+   (see [build.md](build.md)). The program is `out/esphome-lvgl/tsx-xx50-panel`.
+2. Stop the service: `rc-service tsx-panel-app stop`.
+3. Keep the old program: `cp /usr/local/bin/tsx-panel-app /root/tsx-panel-app.tessera`.
+4. Copy the classic program to `/usr/local/bin/tsx-panel-app` (mode 755).
+5. Start the service: `rc-service tsx-panel-app start`.
+
+The classic program uses the same service, the same API key and the same
+identity as Tessera. The panel needs a Home Assistant device in place of the
+Tessera device. The next update of tsx-xx50-panel-app puts Tessera back. The
+documents of tsx-linux-common (`docs/panel-app.md`) describe the classic
+panel app.
 
 ## What does not work
 
-- OTA updates. Build a new program and copy it to the panel.
+- OTA updates. The package tsx-xx50-panel-app updates the program.
 - Wi-Fi, the hotspot and the Wi-Fi signal sensor. The top bar shows a
   Wi-Fi link with a good signal at all times.
 - The heap sensor (`debug`) and the PSRAM sensors. The memory sensors of
@@ -286,3 +381,4 @@ screen, it sends its own layout again after some minutes.
 - Sound of a live camera. The program has no speaker for Tessera.
 - A dark screen turns only the backlight off. The display output stays
   on.
+- The functions that "What other services see" lists as lost.

@@ -14,7 +14,7 @@ how to set it up and what an update keeps.
 | tsx-autoupdate | tsx-linux-common `autoupdate/` | The automatic update (see "Automatic update"). tsx-xx50-board depends on it. |
 | tsx-panel-app | tsx-linux-common `panel-app/` | The service `tsx-panel-app`, the layout checker, the layout editor of the setup page |
 | tsx-xx50-board | this repo, `rootfs/overlay` | The board layer (see below) |
-| tsx-xx50-panel-app | this repo, `esphome-lvgl/` | The panel app program for the xx50 |
+| tsx-xx50-panel-app | this repo, `tessera/` | The panel app program for the xx50 (Tessera) |
 | tsx-xx50-kernel-lts | the kernel bundle of a release of this repo | The kernel, the ramdisk (the boot splash) and the modules. Optional, see "Kernel package". |
 | tsx-sendspin | tsx-linux-common `sendspin/` | The Sendspin player for Music Assistant. Optional, see "Sendspin". |
 
@@ -142,8 +142,10 @@ save `UPDATE_MODE` and `UPDATE_AUTO_RESTART` in `panel.conf`, which win over
 the file.
 
 An automatic install runs only while the screen is off. The panel app writes
-the screen state for it (`/run/tsx-idled.state`). After `BLANK_TIMEOUT` (300 s
-by default) with no touch, the screen goes off and the update can start.
+the screen state for it (`/run/tsx-idled.state`). The screen counts as off
+when Tessera is in standby with the standby brightness 0, or after a Sleep
+from Home Assistant. With a standby brightness above 0, no automatic install
+starts. Then install from Home Assistant or run `tsx-autoupdate now`.
 
 The Home Assistant version of the panel is the version of `tsx-xx50-board`,
 for example `0.3.6`. An update of tsx-xx50-board, tsx-xx50-panel-app,
@@ -231,7 +233,14 @@ The device name is the host name in lowercase, for example
 `tss-752-00005e00532a`. The first start writes it to
 `/var/lib/tsx/panel-app.conf`.
 
-The device has these entities in Home Assistant:
+The panel app is Tessera ([tessera.md](tessera.md)). Its Home Assistant
+entities are those of Tessera (the settings, Wake, Sleep, the memory sensors)
+and the light bars and the keys of the TSS-752. The table below is for the
+classic panel app (`esphome-lvgl/`), which a release does not have any more.
+[tessera.md](tessera.md), "What other services see", tells which functions
+of the setup page and of the other services Tessera does not have.
+
+The classic panel app has these entities in Home Assistant:
 
 | Entity | Function |
 |---|---|
@@ -324,13 +333,13 @@ on. So run `tsx-kernel-slots promote` once after the first good boot of a
 | Clock | The time and the time zone of Home Assistant (Home Assistant 2026.3 or newer sends the time zone). With an older Home Assistant, the clock shows UTC. |
 
 CPU speed: the board service `tsx-cpufreq` sets `ondemand` with
-`up_threshold` 40. The panel app sets the CPU to 1 GHz for 1.5 s after a
+`up_threshold` 40. The classic panel app sets the CPU to 1 GHz for 1.5 s after a
 touch, a key, a redraw or a wake (`CPUFREQ_BOOST_MS`). While the screen is
 off, it keeps the CPU at the lowest point, 167 MHz
 (`CPUFREQ_SCREEN_OFF=lowest`). The settings are in
 `/etc/tsx/panel-board.conf`.
 
-The dark screen: the panel app turns the backlight off and shows a black
+The dark screen of the classic panel app: the app turns the backlight off and shows a black
 frame. The display output stays on, so the panel shows no white frame at the
 wake. The first touch on a dark or dim screen only wakes the screen.
 
