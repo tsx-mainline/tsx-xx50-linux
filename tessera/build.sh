@@ -1,24 +1,23 @@
 #!/bin/sh
-# Build Tessera (the touch-screen firmware of github.com/MaxGramser/
-# homeassistant_espscreen, AGPL-3.0) as an ESPHome host program for the
-# TSS-752 (Alpine armv7, DRM/KMS with tsx_drm, touch with tsx_evdev).
-# See docs/tessera.md.
+# Build the panel app of the xx50 panels: Tessera (the touch-screen firmware
+# of github.com/MaxGramser/homeassistant_espscreen, AGPL-3.0) as an ESPHome
+# host program for the TSS-752 (Alpine armv7, DRM/KMS with tsx_drm, touch with
+# tsx_evdev). See docs/tessera.md.
 #
 #   tessera/build.sh [work-dir]
 #
 # work-dir   default ./out/tessera. It holds the Tessera clone, the
-#            PlatformIO cache, the generated project and the program. It
-#            must hold secrets.yaml with tessera_api_key (see
-#            secrets.yaml.example of this folder).
+#            PlatformIO cache, the generated project and the program.
+#            The program has no value of one panel: the service tsx-panel-app
+#            gives it the names, the MAC and the API key at start.
 # Env: ESPHOME_VENV     an ESPHome venv to use (default: work-dir/venv,
 #                       made when it is missing).
 #      ESPHOME_VERSION  the ESPHome release (default 2026.9.1).
 #      PIO_VERSION      the PlatformIO release (default 6.1.19).
 #      TSX_COMMON       the tsx-linux-common checkout at COMMON_REF (default:
 #                       the folder tsx-linux-common next to this repo), for
-#                       the components tsx_drm, tsx_evdev and tsx_leds and
-#                       the patch
-#                       host-mac.patch.
+#                       the components tsx_runtime, tsx_drm, tsx_evdev and
+#                       tsx_leds and the patch host-mac.patch.
 # Steps:
 #   1. Fetch Tessera at the pinned tag and check its commit.
 #   2. Copy it into the configuration folder and apply patches/*.patch.
@@ -28,8 +27,9 @@
 #      of tsx-linux-common go on src/esphome.
 #   5. An armv7 Alpine 3.24 container compiles it with
 #      esphome-lvgl/compile.sh (PlatformIO "native").
-# Output: <work-dir>/tessera-tss752, stripped. The panel needs the packages
-# libdrm, libjpeg-turbo and libstdc++.
+# Output: <work-dir>/tsx-panel-app, stripped. The panel needs the packages
+# libdrm, libjpeg-turbo and libstdc++. tessera/mksource.sh packs the project
+# as the source archive of the package tsx-xx50-panel-app.
 set -eu
 [ "${1:-}" != -h ] || { awk 'NR > 1 && !/^#/ {exit} NR > 1 {print}' "$0"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -43,13 +43,14 @@ TESSERA_COMMIT=9f6ab3c68d420f454fb905466696063b1d789049
 VER=${ESPHOME_VERSION:-2026.9.1}
 PIO=${PIO_VERSION:-6.1.19}
 VENV=${ESPHOME_VENV:-$WORK/venv}
-# The image of the panel app (esphome-lvgl/build.sh) with libjpeg-turbo-dev for
-# the live camera view.
+# The build image: Alpine 3.24 armv7 with PlatformIO, libdrm-dev and
+# libjpeg-turbo-dev (the live camera view).
 IMG=tsx-xx50-tessera:armv7-pio$PIO
-NAME=tessera-tss752
+# The ESPHome name of gen.py (the fallback name of the program).
+NAME=tsx-xx50-panel
+OUT=tsx-panel-app
 COMMON=${TSX_COMMON:-$HERE/../../tsx-linux-common}
 [ -f "$COMMON/panel-app/esphome/patches/host-mac.patch" ] || { echo "ERROR: no panel-app/esphome in $COMMON (set TSX_COMMON)" >&2; exit 1; }
-[ -f "$WORK/secrets.yaml" ] || { echo "ERROR: $WORK/secrets.yaml is missing (see $HERE/secrets.yaml.example)" >&2; exit 1; }
 t0=$(date +%s)
 
 echo "== Tessera $TESSERA_TAG"
@@ -87,11 +88,10 @@ for p in "$HERE"/patches/*.patch; do
 	echo "   patch $(basename "$p")"
 done
 mkdir -p "$CONF/tsx-panel-app/components"
-for c in tsx_drm tsx_evdev tsx_leds; do
+for c in tsx_runtime tsx_drm tsx_evdev tsx_leds; do
 	cp -r "$COMMON/panel-app/esphome/components/$c" "$CONF/tsx-panel-app/components/"
 done
-cp "$WORK/secrets.yaml" "$CONF/secrets.yaml"
-chmod 600 "$CONF/secrets.yaml"
+rm -f "$CONF/secrets.yaml"
 "$VENV/bin/python" -I "$HERE/gen.py" "$CONF"
 
 echo "== generate the project for $NAME"
@@ -108,7 +108,7 @@ if grep -rqF "$WORK" "$PROJ/platformio.ini" "$PROJ/src"; then
 	grep -rlF "$WORK" "$PROJ/platformio.ini" "$PROJ/src" >&2
 	exit 1
 fi
-cp "$HERE/../esphome-lvgl/compile.sh" "$PROJ/compile.sh"
+cp "$HERE/compile.sh" "$PROJ/compile.sh"
 t1=$(date +%s)
 
 echo "== compile in the armv7 container"
@@ -116,7 +116,7 @@ L32=
 [ "$(uname -m)" != aarch64 ] || L32=linux32
 docker run --rm --platform linux/arm/v7 --user "$(id -u):$(id -g)" -e HOME=/tmp \
 	-v "$WORK:$WORK" -v "$WORK/pio-core:/pio-core" -w "$PROJ" "$IMG" \
-	$L32 sh "$PROJ/compile.sh" "$PROJ" "$WORK/$NAME"
+	$L32 sh "$PROJ/compile.sh" "$PROJ" "$WORK/$OUT"
 t2=$(date +%s)
-ls -l "$WORK/$NAME"
+ls -l "$WORK/$OUT"
 echo "== done: generate $((t1 - t0)) s, compile $((t2 - t1)) s"

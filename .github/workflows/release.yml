@@ -26,8 +26,10 @@ on:
 #       kernel.release, kernel.commit, CHECKSUMS.sha256. The package
 #       tsx-xx50-kernel-lts of tsx-aports pins it.
 #   tsx-xx50-panel-app-src-<version>.tar.gz  the generated C++ project of the
-#       panel app (esphome-lvgl/mksource.sh). The package tsx-xx50-panel-app
-#       of tsx-aports compiles it in abuild.
+#       panel app, Tessera (tessera/mksource.sh), with LICENSE, NOTICE and the
+#       corresponding source for the AGPL. The package tsx-xx50-panel-app of
+#       tsx-aports compiles it in abuild. The classic panel app (esphome-lvgl/)
+#       is not in a release.
 #   tsx-xx50-panel-app-<version>.tar.gz  the program that this run compiled,
 #       with BUILDINFO (for a check, no package uses it).
 #   tsx-xx50-card-parts.tar.zst  kernel/ (uImage, kernel.release), work/
@@ -109,20 +111,20 @@ jobs:
           path: tsx-linux-common
       - name: install python3-venv
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends python3-venv
-      - name: build the panel app (esphome-lvgl/build.sh)
+      - name: build the panel app, Tessera (tessera/build.sh)
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
-        run: esphome-lvgl/build.sh esphome-lvgl/panel-app.yaml out/esphome-lvgl
+        run: tessera/build.sh out/tessera
       - name: pack the source archive and the program
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
         run: |
           set -eu
           V=${{ steps.v.outputs.version }}
-          esphome-lvgl/mksource.sh out/esphome-lvgl out/dist "$V"
+          tessera/mksource.sh out/tessera out/dist "$V"
           D=$(mktemp -d)
           mkdir -p "$D/tsx-xx50-panel-app-$V"
-          cp out/esphome-lvgl/tsx-xx50-panel "$D/tsx-xx50-panel-app-$V/tsx-panel-app"
+          cp out/tessera/tsx-panel-app "$D/tsx-xx50-panel-app-$V/tsx-panel-app"
           tar -xzOf "out/dist/tsx-xx50-panel-app-src-$V.tar.gz" "tsx-xx50-panel-app-$V/BUILDINFO" > "$D/tsx-xx50-panel-app-$V/BUILDINFO"
           tar -C "$D" --owner=0 --group=0 --numeric-owner -czf "out/dist/tsx-xx50-panel-app-$V.tar.gz" "tsx-xx50-panel-app-$V"
           ls -l out/dist

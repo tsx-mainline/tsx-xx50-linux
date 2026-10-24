@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Send a demo layout with display tiles only to a Tessera screen.
 
-    send-layout.py --tessera <tree> --host <address> [--port 6054]
-                   --secrets <secrets.yaml> [--name tessera-tss752] [--dry-run]
+    send-layout.py --tessera <tree> --host <address> [--port 6053]
+                   --key-file <file> [--name <device name>] [--dry-run]
 
 <tree>     the Tessera tree of tessera/build.sh (<work-dir>/config/tessera).
            The script uses its message code (screen_manager/app), as
            diagnostics/send_layout.py of Tessera does.
-<secrets>  the secrets.yaml with tessera_api_key.
+<file>     the API encryption key of the panel: 32 bytes in base64, as in
+           /run/tsx/esphome.key on the panel (copy it for the test).
+<name>     the device name of the panel (default: not checked).
+
+This is a test tool. It sends the demo layout as the Tessera add-on does, and
+the add-on replaces it at its next sync. Do not use it on a panel that the
+add-on manages.
 
 The layout has a clock, a weather card, a sensor value and a sensor history
 graph. The states are demo values in the message, not Home Assistant
@@ -103,9 +109,9 @@ async def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--tessera', type=Path, required=True)
     p.add_argument('--host', default='')
-    p.add_argument('--port', type=int, default=6054)
-    p.add_argument('--secrets', type=Path)
-    p.add_argument('--name', default='tessera-tss752')
+    p.add_argument('--port', type=int, default=6053)
+    p.add_argument('--key-file', type=Path)
+    p.add_argument('--name', default=None)
     p.add_argument('--dry-run', action='store_true')
     args = p.parse_args()
     app, page_delivery = load_app(args.tessera)
@@ -115,13 +121,12 @@ async def main():
         print(json.dumps({'pages': len(record['layout']['pages']), 'tiles': [v.get('e', v) for v in values]},
                          ensure_ascii=False, default=str)[:2000])
         return
-    if not args.host or not args.secrets:
-        raise SystemExit('--host and --secrets are necessary without --dry-run')
+    if not args.host or not args.key_file:
+        raise SystemExit('--host and --key-file are necessary without --dry-run')
     from aioesphomeapi import APIClient
-    match = re.search(r'(?m)^tessera_api_key:\s*"?([A-Za-z0-9+/=]+)"?\s*$', args.secrets.read_text())
-    if not match:
-        raise SystemExit(f'no tessera_api_key in {args.secrets}')
-    key = match.group(1)
+    key = args.key_file.read_text().strip()
+    if not re.fullmatch(r'[A-Za-z0-9+/]{43}=', key):
+        raise SystemExit(f'{args.key_file} does not hold an API key (44 characters of base64)')
     client = APIClient(args.host, args.port, None, noise_psk=key, client_info='TSX demo layout',
                        expected_name=args.name)
     await client.connect(login=True)

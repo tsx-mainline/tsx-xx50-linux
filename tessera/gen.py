@@ -11,6 +11,9 @@ gets the generated files:
                           chain (tss752.yaml and the files it includes)
   host/chain.txt          the files of the chain and what the rewrite removed
 
+The program has no value of one panel: the names, the MAC and the API key come
+from the service at run time (the same as the classic panel app, tsx_runtime).
+
 The rewrite uses the functions of tools/render/host.py of the Tessera tree
 (the host build of Tessera itself), so it follows the pinned commit. The
 differences to that host build: the display is tsx_drm and the touchscreen
@@ -26,9 +29,12 @@ import sys
 from pathlib import Path
 
 BOARD = 'tss752'
-NAME = 'tessera-tss752'
-API_PORT = 6054
-MAC = '02:00:00:00:00:50'
+# The fallback identity, the same as the classic panel app. The service
+# tsx-panel-app gives the program the real name, friendly name and MAC of the
+# panel at start (tsx_runtime, host-mac.patch).
+NAME = 'tsx-xx50-panel'
+FRIENDLY_NAME = 'xx50 panel'
+MAC = '02:00:00:00:00:00'
 HERE = Path(__file__).resolve().parent
 
 
@@ -64,6 +70,15 @@ def core(host, tree):
         fail('the wifi_info IP sensor of packages/core.yaml')
     if not re.search(r'(?m)^time:\n  - platform: homeassistant\n', text):
         fail('the homeassistant time of packages/core.yaml')
+    # Two places write the name of the build into the program. The names come
+    # from the service at run time (tsx_runtime), so they read the names of the
+    # application.
+    text, n = re.subn(r'std::string\("\$\{DEVICE_FRIENDLY_NAME\}"\)', 'esphome::App.get_friendly_name().str()', text)
+    if n != 1:
+        fail('settings_screen::name_text of packages/core.yaml')
+    text, n = re.subn(r'return \{"\$\{DEVICE_NAME\}"\};', 'return {esphome::App.get_name().str()};', text)
+    if n != 1:
+        fail('the sensor "Device name" of packages/core.yaml')
     return host.host_common(text)
 
 
@@ -103,7 +118,7 @@ def main():
 substitutions:
   FONT_DIR: "tessera/fonts"
   DEVICE_NAME: "{NAME}"
-  DEVICE_FRIENDLY_NAME: "Tessera TSS-752"
+  DEVICE_FRIENDLY_NAME: "{FRIENDLY_NAME}"
 
 packages:
   core: !include host/packages/core.yaml
@@ -118,17 +133,20 @@ external_components:
   - source:
       type: local
       path: tsx-panel-app/components
-    components: [tsx_drm, tsx_evdev, tsx_leds]
+    components: [tsx_runtime, tsx_drm, tsx_evdev, tsx_leds]
 
 host:
   mac_address: "{MAC}"
 
 api:
-  port: {API_PORT}
-  # The host program exits at a reboot: no restart without Home Assistant.
+  # The default port, 6053. The host program exits at a reboot: no restart
+  # without Home Assistant.
   reboot_timeout: 0s
   encryption:
-    key: !secret tessera_api_key
+    # A placeholder, not a secret. It makes ESPHome build the encrypted API
+    # with no plaintext fallback. tsx_runtime replaces it at start with the key
+    # of the panel (/run/tsx/esphome.key).
+    key: "dHN4LXBhbmVsLWFwcCBydW4tdGltZSBrZXkgc2xvdCE="
 ''')
     print(f'gen.py: {conf / f"{BOARD}-host.yaml"} ({len(chain.files)} files in the chain)')
     for note in chain.notes:
