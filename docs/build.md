@@ -112,6 +112,7 @@ MAC and the API key at start ([userland.md](userland.md), "Panel app").
 | `tests/test-rescue-tools.sh` | `tsx-boot-rescue`, `tsx-boot-mainline` and `tsx-restore-stock` with fakes and card image files | busybox, python3 |
 | `tests/test-card-tz.sh` | The time zone of a new card: `image/tz-select.sh` (the zone, `none`, the host default, the prompt), `image/data-tz.sh` (the file in the data partition, its modes, a card image file), the option `--tz` of `image/mkcard.sh` and the read of the file by `tsx-setup` | busybox, e2fsprogs, a tsx-linux-common checkout (`TSX_COMMON`) for the last check |
 | `tests/test-update-card.sh` | `image/update-card.sh` on small card image files | e2fsprogs for the grow checks |
+| `tests/test-tessera-state.sh` | The screen state of Tessera (`tessera/tsx_tessera.h`, `tessera/tsx-hw.yaml`): every standby is a dark screen, the files `idled.state` and `screen.state`, and the read of `idled.state` by `tsx-autoupdate` | a C++ compiler (`CXX`, default `c++`), a tsx-linux-common checkout (`TSX_COMMON`) for the last check |
 | `tests/qemu-image.sh` | A full card image in QEMU (vexpress-a9): OpenRC, the data partition, the setup page, the ssh login. With `INITRD` (the `initrd.cpio.gz` of `image/mkinitrd.sh`), also the boot through the ramdisk | a card image, a kernel from `tests/build-qemu-kernel.sh`, qemu-system-arm |
 
 Run the shell tests with busybox sh, the shell of the panel:

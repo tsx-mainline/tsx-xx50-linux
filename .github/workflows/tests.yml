@@ -14,7 +14,8 @@ jobs:
       - name: ci/lint.sh
         run: sh ci/lint.sh
 
-  # The host tests need no hardware and no compiler. tests/test-board.sh runs
+  # The host tests need no hardware. Only tests/test-tessera-state.sh
+  # compiles (c++ of the runner). tests/test-board.sh runs
   # the board layer with the shared code of tsx-linux-common (the tag in
   # COMMON_REF). The panels run busybox sh, so the tests run with it.
   host-tests:
@@ -43,6 +44,10 @@ jobs:
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
         run: sh tests/test-board.sh
+      - name: tests/test-tessera-state.sh - the screen state files of Tessera, read by tsx-autoupdate
+        env:
+          TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
+        run: sh tests/test-tessera-state.sh
       - name: tests/test-kernel-slots.sh - kernel slot writer on a card image file
         run: sh tests/test-kernel-slots.sh
       - name: tests/test-boot-ok.sh - U-Boot retry counters on made-up envs (armv7 Alpine container)

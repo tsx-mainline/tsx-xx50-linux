@@ -248,7 +248,7 @@ inline bool write_file_atomic(const std::string &path, const std::string &text) 
 // first bar.
 struct ScreenInfo {
   bool dimmed = false;  // in standby (including a Sleep from Home Assistant)
-  bool dark = false;    // dimmed at level 0: the screen is off
+  bool dark = false;    // the screen is off: tsx-hw.yaml sets it for every standby
   int brightness_pct = 100;
   int standby_pct = 0;
   int standby_s = 0;
@@ -263,8 +263,9 @@ struct ScreenInfo {
 //    tsx-panelctl (has panel-app) and the health check of tsx-autoupdate.
 //  - screen.state (screen, backlight, dim-timeout, blank-timeout, dim-level,
 //    lights): tsx-panelctl get.
-// Tessera has no blank time of its own (standby at level 0 is the dark
-// screen), so blank-timeout is 0.
+// Every standby (auto standby or Sleep) is a dark screen: nobody uses the
+// panel, and the low standby and night levels of Tessera leave the glass
+// black. Tessera has no blank time of its own, so blank-timeout is 0.
 inline void publish_state(const ScreenInfo &s) {
   static const long started = (long) ::time(nullptr);
   static const long first_frame = started;  // this runs after the first loop of the display

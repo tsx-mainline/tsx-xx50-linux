@@ -302,7 +302,7 @@ interval:
           const auto &cfg = screen_settings::current;
           tsx_tessera::ScreenInfo s;
           s.dimmed = id(display_dimmed);
-          s.dark = s.dimmed && runtime_tiles::standby_level() == 0;
+          s.dark = s.dimmed;
           s.brightness_pct = cfg.brightness;
           s.standby_pct = cfg.standby_brightness;
           s.standby_s = cfg.standby_enabled ? cfg.standby_seconds : 0;
