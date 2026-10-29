@@ -48,7 +48,7 @@ models and their status are in [docs/compatibility.md](docs/compatibility.md).
   release assets.
 - [docs/compatibility.md](docs/compatibility.md): the xx50 models.
 - [docs/tessera.md](docs/tessera.md): the panel app (Tessera): the build, the
-  licence, what other services see and how to use the classic panel app.
+  license, what other services see and how to use the classic panel app.
 
 ## The card image
 
@@ -161,4 +161,6 @@ The build needs docker. Details, the single steps and the tests are in
 
 ## License
 
-GPL-2.0-or-later, see [LICENSE](LICENSE).
+GPL-2.0-or-later, see [LICENSE](LICENSE). The files in `tessera/patches/`
+are AGPL-3.0-or-later. The kernel and the panel app program keep their own
+licenses (LICENSE and [docs/tessera.md](docs/tessera.md), "License").

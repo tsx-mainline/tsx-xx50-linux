@@ -16,28 +16,68 @@ The first panel app of this repository, the classic panel app, shows cards
 from a JSON layout file. It is not part of a release any more. See "The
 classic panel app".
 
-## Licence
+## License
 
 Tessera is AGPL-3.0-or-later ("version 3 of the License or, at your option,
-any later version", `NOTICE` of Tessera). The program contains Tessera, the
-C++ code of ESPHome (GPL-3.0-or-later) and LVGL (MIT). The program as a
-whole is AGPL-3.0-or-later. The fonts in the program keep their own licences:
-Roboto and Montserrat are SIL OFL 1.1, and Material Design Icons are
-Apache-2.0.
+any later version", `NOTICE` of Tessera). The C++ code of ESPHome is GPL-3.0:
+the ESPHome License says "GPLv3" and has no "or any later version". The
+program combines the two, as section 13 of both licenses allows. Each part
+keeps its license, and the network terms of section 13 of the AGPL apply to
+the whole program. The patches in `tessera/patches/` change files of Tessera,
+so they are AGPL-3.0-or-later. The other files of `tessera/` are
+GPL-2.0-or-later, like the rest of this repository.
+
+The program also contains these parts. Each part keeps its license.
+`BUILDINFO` names the version of each library.
+
+| Part | License |
+|---|---|
+| The components `tsx_runtime`, `tsx_drm`, `tsx_evdev` and `tsx_leds` of tsx-linux-common | GPL-2.0-or-later |
+| LVGL | MIT |
+| ArduinoJson | MIT |
+| noise-c (the ESPHome port) | MIT |
+| libsodium (the ESPHome port) | ISC, the files of the port MIT |
+| The fonts Roboto and Noto Sans Symbols 2 | SIL OFL 1.1 |
+| The font Material Design Icons | Apache-2.0 |
+
+The program links musl, libstdc++, libdrm and libjpeg-turbo of Alpine at
+run time. Alpine ships them with their own licenses and source.
 
 The source archive of a release, `tsx-xx50-panel-app-src-<version>.tar.gz`,
-has the corresponding source of the program:
+has the corresponding source of the program. It compiles with no network.
 
-- The generated C++ project and `compile.sh`.
+- `src/`, `platformio.ini` and the PlatformIO scripts: the C++ project that
+  ESPHome generated, with `host-mac.patch` of tsx-linux-common applied.
+- `compile.sh`: compiles the project.
+- `libdeps/`: LVGL, ArduinoJson, noise-c and libsodium as PlatformIO
+  installed them for the build.
+- `pio-core/`: the PlatformIO platform `native` and `tool-scons` of the
+  build.
+- `BUILDINFO`: the versions of ESPHome, PlatformIO, each library and each
+  tool, the commits of tsx-xx50-linux, tsx-linux-common and Tessera, and the
+  sha256 of the program.
 - `LICENSE` and `NOTICE` of Tessera.
-- `BUILDINFO`: the versions and the commits of tsx-xx50-linux,
-  tsx-linux-common and Tessera, and the sha256 of the program.
-- `source/tessera-<commit>.tar.gz`: Tessera at the pinned commit.
+- `licenses/`: the license texts of all parts of the program: Tessera
+  (AGPL-3.0 and `NOTICE`), ESPHome (MIT and GPL-3.0), LVGL, ArduinoJson,
+  noise-c, libsodium (ISC and MIT), Roboto and Noto Sans Symbols 2 (OFL-1.1),
+  Material Design Icons with the Apache-2.0 text, and tsx-xx50-linux and
+  tsx-linux-common (GPL-2.0-or-later).
+- `source/tessera-<commit>.tar.gz`: Tessera at the pinned commit, as
+  upstream has it.
 - `source/tsx-xx50-tessera-files.tar.gz`: the folder `tessera/` of this
   repository (the patches, the configuration, the host code and the build
   scripts).
+- `source/tsx-linux-common-panel-app-esphome.tar.gz`: the folder
+  `panel-app/esphome` of tsx-linux-common (the components with their code
+  generators, and `host-mac.patch`) and its `LICENSE`.
 
-The package tsx-xx50-panel-app installs `LICENSE` and `NOTICE` in
+ESPHome itself, PlatformIO and the compiler are build tools. `BUILDINFO`
+names their versions.
+
+The release asset `tsx-xx50-panel-app-<version>.tar.gz` has the program with
+`BUILDINFO`, `LICENSE`, `NOTICE` and `licenses/`. The package
+tsx-xx50-panel-app installs `LICENSE`, `NOTICE`, the texts of `licenses/` and
+the file `SOURCE` (the URL of the source archive) in
 `/usr/share/licenses/tsx-xx50-panel-app`. A user who talks to the program
 over the network can get the source from the release of the same version.
 The release is on the page of this repository.
@@ -212,7 +252,9 @@ program and the archive can be public.
 The package build compiles the archive with `compile.sh`. To test the
 archive, unpack it in an empty folder and run `sh compile.sh . /tmp/out` in
 the armv7 build container. The container needs `build-base`, `libdrm-dev`,
-`libjpeg-turbo-dev` and PlatformIO.
+`libjpeg-turbo-dev` and PlatformIO. It needs no network
+(`docker run --network none`). With the same Alpine packages, the program
+has the sha256 that `BUILDINFO` names.
 
 ## Run
 

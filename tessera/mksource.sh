@@ -18,7 +18,7 @@
 #                 tsx-xx50-linux, tsx-linux-common and Tessera, the sha256 of
 #                 the program that build.sh made
 #   LICENSE, NOTICE   the AGPL-3.0 text and the notice of Tessera
-#   licenses/     the licence texts of all parts of the program: ESPHome
+#   licenses/     the license texts of all parts of the program: ESPHome
 #                 (MIT and GPL-3.0), LVGL, ArduinoJson, noise-c and libsodium
 #                 (MIT and ISC), the fonts (OFL-1.1, Apache-2.0),
 #                 tsx-xx50-linux and tsx-linux-common (GPL-2.0-or-later)
@@ -68,8 +68,8 @@ ESPHOME=$("$VENV/bin/esphome" version 2>/dev/null | sed 's/^Version: //' || echo
 [ -x "$VENV/bin/esphome" ] || ESPHOME=${ESPHOME_VERSION:-unknown}
 ESPHOME_LICENSE=$(ls "$VENV"/lib/python3*/site-packages/esphome-"$ESPHOME".dist-info/licenses/LICENSE 2>/dev/null | head -1)
 [ -f "$ESPHOME_LICENSE" ] || { echo "ERROR: no LICENSE of ESPHome $ESPHOME in $VENV" >&2; exit 1; }
-# lic SRC NAME: copy the licence text SRC to licenses/NAME (it must exist).
-lic() { [ -f "$1" ] || { echo "ERROR: no licence text $1" >&2; exit 1; }; cp "$1" "$T/licenses/$2"; }
+# lic SRC NAME: copy the license text SRC to licenses/NAME (it must exist).
+lic() { [ -f "$1" ] || { echo "ERROR: no license text $1" >&2; exit 1; }; cp "$1" "$T/licenses/$2"; }
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 T=$D/tsx-xx50-panel-app-$VER
@@ -80,7 +80,7 @@ cp "$PROJ/platformio.ini" "$PROJ"/*.py "$HERE/compile.sh" "$TREE/LICENSE" "$TREE
 cp -r "$LIBDEPS" "$T/libdeps/$NAME"
 cp -r "$CORE/platforms/native" "$T/pio-core/platforms/"
 cp -r "$CORE/packages/tool-scons" "$T/pio-core/packages/"
-# The licence texts. The file names say the part and the licence.
+# The license texts. The file names say the part and the license.
 lic "$TREE/LICENSE" Tessera-AGPL-3.0.txt
 lic "$TREE/NOTICE" Tessera-NOTICE.txt
 lic "$ESPHOME_LICENSE" ESPHome-MIT-and-GPL-3.0.txt

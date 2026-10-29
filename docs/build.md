@@ -89,9 +89,11 @@ The build has three parts:
    armv7 Alpine container. It links libdrm and libjpeg-turbo.
 
 `tessera/mksource.sh` packs the project as
-`tsx-xx50-panel-app-src-<version>.tar.gz`, with `LICENSE`, `NOTICE` and the
-source for the AGPL. The package tsx-xx50-panel-app of tsx-aports compiles
-the program from this archive with `compile.sh`, inside abuild.
+`tsx-xx50-panel-app-src-<version>.tar.gz`, with the libraries, the license
+texts and the rest of the source for the AGPL ([tessera.md](tessera.md),
+"License"). The package tsx-xx50-panel-app of tsx-aports compiles the
+program from this archive with `compile.sh`, inside abuild, with no
+network.
 
 The classic panel app (`esphome-lvgl/`) is not in a release. To build it,
 run `esphome-lvgl/build.sh esphome-lvgl/panel-app.yaml out/esphome-lvgl`.
@@ -150,8 +152,8 @@ A release has two tags on the same commit:
 | Asset | Content | User |
 |---|---|---|
 | `tsx-xx50-kernel-lts-bundle.tar.zst` | uImage, uInitrd, `tsx-xx50-rescue.img`, the DTB, the modules, `kernel.release`, `kernel.commit`, `CHECKSUMS.sha256` | the package tsx-xx50-kernel-lts |
-| `tsx-xx50-panel-app-src-<version>.tar.gz` | the generated C++ project of the panel app (Tessera), `compile.sh`, `BUILDINFO`, `LICENSE`, `NOTICE`, the source for the AGPL | the package tsx-xx50-panel-app |
-| `tsx-xx50-panel-app-<version>.tar.gz` | the program that CI compiled, with `BUILDINFO` | a check |
+| `tsx-xx50-panel-app-src-<version>.tar.gz` | the generated C++ project of the panel app (Tessera), `compile.sh`, `BUILDINFO`, `LICENSE`, `NOTICE`, `licenses/`, the libraries and the rest of the source for the AGPL | the package tsx-xx50-panel-app |
+| `tsx-xx50-panel-app-<version>.tar.gz` | the program that CI compiled, with `BUILDINFO`, `LICENSE`, `NOTICE` and `licenses/` | a check |
 | `tsx-xx50-card-parts.tar.zst` | `kernel/uImage`, `work/uInitrd`, `work/tsx-xx50-rescue.img`, `work/rootfs.ext4`, `work/data.ext4`, `rootfs.manifest` | `image/mkcard.sh` |
 | `SHA256SUMS` | the sha256 of each asset | |
 

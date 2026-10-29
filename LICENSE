@@ -3,11 +3,12 @@ Crestron TSS-752 touch panel (xx50 family, NXP i.MX53)
 Copyright (C) 2026 the tsx-mainline contributors
 
 The files in this repository (kernel/ build scripts, rootfs/, image/,
-esphome-lvgl/, tests/, ci/, docs/ and the other files written for this
-project) are free software; you can redistribute them and/or modify them under
-the terms of the GNU General Public License as published by the Free Software
-Foundation; either version 2 of the License, or (at your option) any later
-version (SPDX-License-Identifier: GPL-2.0-or-later).
+esphome-lvgl/, tessera/, tests/, ci/, docs/ and the other files written for
+this project, except tessera/patches/ and the license text in
+tessera/licenses/) are free software; you can redistribute them and/or modify
+them under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 2 of the License, or (at your
+option) any later version (SPDX-License-Identifier: GPL-2.0-or-later).
 
 This program is distributed in the hope that it will be useful, but WITHOUT
 ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
@@ -18,8 +19,26 @@ The kernel this project builds (the tsx-xx50-lts branch of the kernel fork
 github.com/tsx-mainline/linux, based on Linux itself) keeps the Linux kernel's
 own license, GPL-2.0 with the syscall note; see that repository's COPYING
 file. The panel app program that esphome-lvgl/ builds links the C++ code of
-ESPHome, so the program as a whole is under GPL-3.0-or-later. Third-party
-software downloaded at build time keeps its own license.
+ESPHome (GPL-3.0), so that program as a whole is under GPL-3.0.
+
+The panel app program that tessera/ builds combines Tessera
+(github.com/MaxGramser/homeassistant_espscreen, AGPL-3.0-or-later) with the
+C++ code of ESPHome (GPL-3.0), as section 13 of both licenses allows. Each
+part keeps its license, and the network terms of section 13 of the AGPL apply
+to the whole program. The program also contains the components of
+tsx-linux-common (GPL-2.0-or-later), LVGL, ArduinoJson and noise-c (MIT),
+libsodium (ISC, its ESPHome port files MIT), the fonts Roboto and Noto Sans
+Symbols 2 (OFL-1.1) and Material Design Icons (Apache-2.0). The files in
+tessera/patches/ change files of Tessera and are under AGPL-3.0-or-later.
+
+The source archive of a release (tsx-xx50-panel-app-src-<version>.tar.gz)
+has the corresponding source of the Tessera program: the C++ project that
+ESPHome generated, the libraries as the build used them, the PlatformIO
+platform and build tool, Tessera at the pinned commit, the folder tessera/ of
+this repository, the folder panel-app/esphome of tsx-linux-common, the script
+that compiles the program, and every license text in licenses/
+(docs/tessera.md). Other third-party software that a build downloads keeps
+its own license.
 
 The full text of the GNU General Public License version 2 follows.
 

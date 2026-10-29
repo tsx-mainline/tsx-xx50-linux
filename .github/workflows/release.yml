@@ -27,12 +27,12 @@ on:
 #       tsx-xx50-kernel-lts of tsx-aports pins it.
 #   tsx-xx50-panel-app-src-<version>.tar.gz  the generated C++ project of the
 #       panel app, Tessera (tessera/mksource.sh), with LICENSE, NOTICE, the
-#       licence texts and the corresponding source for the AGPL, also the
+#       license texts and the corresponding source for the AGPL, also the
 #       libraries. The package tsx-xx50-panel-app of tsx-aports compiles it in
 #       abuild with no network. The classic panel app (esphome-lvgl/) is not
 #       in a release.
 #   tsx-xx50-panel-app-<version>.tar.gz  the program that this run compiled,
-#       with BUILDINFO and the licence texts (for a check, no package uses
+#       with BUILDINFO and the license texts (for a check, no package uses
 #       it).
 #   tsx-xx50-card-parts.tar.zst  kernel/ (uImage, kernel.release), work/
 #       (uInitrd, tsx-xx50-rescue.img, rootfs.ext4, data.ext4) and
@@ -127,7 +127,7 @@ jobs:
           D=$(mktemp -d)
           mkdir -p "$D/tsx-xx50-panel-app-$V"
           cp out/tessera/tsx-panel-app "$D/tsx-xx50-panel-app-$V/tsx-panel-app"
-          # BUILDINFO and the licence texts of the source archive go with the program.
+          # BUILDINFO and the license texts of the source archive go with the program.
           tar -xzf "out/dist/tsx-xx50-panel-app-src-$V.tar.gz" -C "$D" "tsx-xx50-panel-app-$V/BUILDINFO" \
             "tsx-xx50-panel-app-$V/LICENSE" "tsx-xx50-panel-app-$V/NOTICE" "tsx-xx50-panel-app-$V/licenses"
           tar -C "$D" --owner=0 --group=0 --numeric-owner -czf "out/dist/tsx-xx50-panel-app-$V.tar.gz" "tsx-xx50-panel-app-$V"
