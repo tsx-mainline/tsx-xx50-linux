@@ -171,3 +171,21 @@ repository. The order of a release:
 3. Run `release.yml` again with the tag (images only):
    `gh workflow run release.yml -f tag=v<version>`. It builds the card parts
    from the kernel bundle of the release and the published packages.
+
+### Test builds
+
+The testing channel of tsx-aports can build a package from the archive of
+one commit. The package tsx-xx50-panel-app cannot use that archive: its
+source is the generated project of a release, and ESPHome does not run in
+the armv7 package build. A test build of the panel app uses the tag
+`v<next>_pre<YYYYMMDD>` (for example `v0.3.11_pre20261028`) and no
+`board-v` tag.
+
+- `release.yml` builds the assets of a release and marks the release as a
+  pre-release. A pre-release is never the latest release.
+- The run skips the card parts, because stable has no packages of that
+  version.
+- The recipe on the branch `testing` of tsx-aports uses the `pkgver`
+  `<next>_pre<YYYYMMDD>`. apk sorts it after the last release and before
+  `<next>`.
+- Put the tags of the release `<next>` on the commit of the test build.

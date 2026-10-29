@@ -240,6 +240,8 @@ jobs:
           name: card-parts
           path: release
 
+      # A test build (tag v<next>_pre<YYYYMMDD>) is a pre-release, so it
+      # never becomes the latest release (docs/build.md, "Test builds").
       - name: attach the build to the GitHub release of the tag
         if: github.event_name == 'push'
         env:
@@ -248,8 +250,10 @@ jobs:
         run: |
           set -eu
           TAG=${{ github.ref_name }}
+          PRE=
+          case $TAG in *_pre*) PRE=--prerelease ;; esac
           (cd release && sha256sum * | sort -k2 > SHA256SUMS && cat SHA256SUMS)
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes $PRE
           gh release upload "$TAG" release/* --clobber
 
       # Images only: keep every SHA256SUMS line of the other assets and
