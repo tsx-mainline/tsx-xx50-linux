@@ -1,20 +1,103 @@
 # The xx50 userland
 
 The xx50 runs the shared TSX userland of tsx-linux-common, as the other
-panel families do. The xx50 has no browser kiosk: the panel app shows the
-Home Assistant cards on the screen. This page tells what runs on the panel,
-how to set it up and what an update keeps.
+panel families do. The xx50 has no browser kiosk. The card has one of two
+profiles ("Profiles"): Tessera shows Home Assistant tiles on the screen, and
+the console profile shows a text login. This page tells what runs on the
+panel, how to set it up and what an update keeps.
+
+## Profiles
+
+A profile decides which packages, services and users the root file system
+has. The build chooses the profile (`PROFILE` of `rootfs/mkrootfs.sh`, see
+[build.md](build.md)). The file `/etc/tsx/profile` of the image names it. The
+lists are in `rootfs/profiles/`, and `rootfs/profile.sh` reads them. The
+profile `tessera` holds all of the profile `console`.
+
+| Profile | What it has | The screen |
+|---|---|---|
+| `console` | The minimum for the panel to work: Alpine, DHCP, ssh, the hardware of the board, the boot chain, the automatic update. You install the software that the panel runs. | A text login on tty1. The serial console has a login too. |
+| `tessera` (default) | `console` plus Tessera as the panel app, the setup page, the ESPHome device for Home Assistant, the panel control service | The boot splash, then Tessera. No login on tty1. |
+
+The console profile has only these parts of this project. Each one is
+required for the panel to work, to boot well, to update or to recover:
+
+| Part | Why |
+|---|---|
+| `tsx-keys` | The apk key of tsx-aports. Updates need it. |
+| `tsx-base`, services `tsx-setup`, `tsx-hostname`, `tsx-data`, `tsx-config` | The MAC of eth0 from the board data (the kernel has a random one, and the DHCP address would change at each boot), the host name, the state that moves to the data partition (so an image update keeps it), and `panel.conf` (the root key, the update settings, the repository). `tsx-base` also has the text of `/etc/issue` (the model and the address above the login). |
+| `tsx-autoupdate` | The package updates, with the kernel. It needs `tsx-base`. |
+| `tsx-xx50-board` | The board layer: `board.sh`, the kernel slot and U-Boot env tools (`tsx-kernel-slots`, `tsx-boot-rescue`, `tsx-boot-ok` and its service, the good-boot mark that U-Boot needs), `tsx-hw`, the GPU module list, the audio codec path (`tsx-audio` and its service, `/etc/asound.conf`), the touch controller mode (`tsx-touch` and its service), the watchdog setting, the serial login list and the touch device link. |
+| service `tsx-console` | The ssh key file of TSXLOG (below), the console font, and on the console profile the idle state that lets `tsx-autoupdate` install. |
+
+The console profile has no panel app, no setup page, no Home Assistant
+device and no `tsx-panelctl`, `tsx-cpufreq` or `tsx-rescue-ui`. It uses the
+stock tools of Alpine for the rest:
+
+- The boot shows the text console and not the splash (the flag
+  `/etc/tsx/boot-verbose`).
+- The stock service `consolefont` loads a Terminus font (`font-terminus`):
+  `ter-118b` on the 800x480 screen, `ter-132b` on the 1280x800 screen
+  (`/etc/conf.d/consolefont`). The font is a board value: `TSX_CONSOLE_FONT`
+  in `board.sh`, which picks the board from the device tree. The image build
+  and the service `tsx-console` (at each boot, before `consolefont`) write it
+  to `/etc/conf.d/consolefont`, so one image serves both boards.
+- The login on tty1 is the stock `getty`.
+- The root password is locked. The key for root comes from the build
+  (`AUTHORIZED_KEYS`) or from the file `SSH-KEY.TXT` on the TSXLOG partition:
+  one line with a public key. The service `tsx-console` reads the file at
+  the next boot, stores the key (`tsx-config`, `SSH_AUTHORIZED_KEY`) and
+  renames the file to `SSH-KEY.OK`. A file with no public key, or with a
+  private key, becomes `SSH-KEY.BAD`. After the first login, set a password
+  with `passwd`, and the login on the screen works too.
+- The automatic update installs while the screen is lit, because nobody
+  watches a console. On the console profile, `tsx-console` writes `blank` to
+  `/run/tsx-idled.state` at each boot. The time window of `/etc/tsx/autoupdate.conf` (03:00 to
+  05:00) and `UPDATE_MODE` still apply.
+- The screen stays on. The kernel has no screen blanking (`consoleblank=0`).
+
+### Package scripts of tsx-xx50-board
+
+The package scripts must add only the services that the profile of the
+image needs. The file `/etc/tsx/profile` has the profile name (`console` or
+`tessera`). The scripts `post-install` and `post-upgrade` of tsx-aports do
+this:
+
+```sh
+#!/bin/sh
+# Add the services of the profile of this image to the default runlevel.
+profile=$(cat /etc/tsx/profile 2>/dev/null || echo tessera)
+svcs="tsx-touch tsx-boot-ok tsx-autoupdate tsx-audio"
+[ "$profile" != tessera ] || svcs="$svcs tsx-panelctl"
+for s in $svcs; do
+	rc-update add $s default >/dev/null 2>&1 || true
+done
+rc-update add tsx-console boot >/dev/null 2>&1 || true
+exit 0
+```
+
+The console profile has no `tsx-panelctl`. Both profiles have `tsx-console`
+in the boot runlevel. It sets the idle state of the update only on the
+console profile. A panel with no `/etc/tsx/profile`
+is an older image and has the tessera profile. The file list in the APKBUILD
+must match `rootfs/board-files.txt`. The new entries are
+`usr/local/sbin/tsx-uboot-install`, `usr/local/sbin/tsx-console-key` and
+`etc/init.d/tsx-console`.
+
+A card changes its profile only with a new root file system: write a card of
+the other profile, or use `image/update-card.sh` with it ([update-card.md](update-card.md)).
+The data partition and its settings stay.
 
 ## Packages
 
 | Package | Source | Contents |
 |---|---|---|
 | tsx-base | tsx-linux-common `base/` | `tsx-config`, the boot services (`tsx-setup`, `tsx-hostname`, `tsx-data`, `tsx-config`), the clock, the console banner |
-| tsx-setup | tsx-linux-common `setup/` | The setup page `tsx-setupd` and its root helper |
+| tsx-setup | tsx-linux-common `setup/` | The setup page `tsx-setupd` and its root helper (profile tessera) |
 | tsx-autoupdate | tsx-linux-common `autoupdate/` | The automatic update (see "Automatic update"). tsx-xx50-board depends on it. |
-| tsx-panel-app | tsx-linux-common `panel-app/` | The service `tsx-panel-app`, the layout checker, the layout editor of the setup page |
+| tsx-panel-app | tsx-linux-common `panel-app/` | The service `tsx-panel-app`, which runs the panel app program (profile tessera) |
 | tsx-xx50-board | this repo, `rootfs/overlay` | The board layer (see below) |
-| tsx-xx50-panel-app | this repo, `esphome-lvgl/` | The panel app program for the xx50 |
+| tsx-xx50-panel-app | this repo, `tessera/` | The panel app programs for the xx50 (Tessera), one for each board (profile tessera) |
 | tsx-xx50-kernel-lts | the kernel bundle of a release of this repo | The kernel, the ramdisk (the boot splash) and the modules. Optional, see "Kernel package". |
 | tsx-sendspin | tsx-linux-common `sendspin/` | The Sendspin player for Music Assistant. Optional, see "Sendspin". |
 
@@ -29,7 +112,7 @@ the panel.
 |---|---|
 | `/usr/local/lib/tsx/board.sh` | The board values. The MAC, the model and the host name come from the stock U-Boot env on the card (0xC0000, read only). The serial console is `ttymxc0` |
 | `/usr/local/sbin/tsx-hw` | The parts that the TSS-752 does not have (`/run/tsx/hw.conf`) |
-| `/usr/local/sbin/tsx-kernel-slots` | Writes a uImage and a uInitrd into the normal raw slots of the boot card, copies a kernel that booted well to the golden slots, and writes the rescue slot (see "Kernel package") |
+| `/usr/local/sbin/tsx-kernel-slots` | Writes a uImage and a uInitrd into the normal raw slots of the boot card (it refuses a uImage whose appended DTB is for another board, `--force` skips this check), copies a kernel that booted well to the golden slots, and writes the rescue slot (see "Kernel package") |
 | `/usr/local/sbin/tsx-boot-rescue` | Starts the rescue system at the next boot (`--golden`: through the golden slots of U-Boot). See [recovery.md](recovery.md) |
 | `/etc/tsx/panel-board.conf` | The backlight range, the CPU governor, the CPU boost of the panel app and the touch controller mode |
 | `/etc/init.d/tsx-cpufreq` | Sets the governor of `panel-board.conf` (`ondemand`, `up_threshold` 40, sampling rate 20 ms) after `tsx-setup` |
@@ -40,8 +123,9 @@ the panel.
 | `/etc/modprobe.d/tsx-xx50-audio.conf` | Loads the speaker amplifier driver before the codec driver, so the amplifier is off when the codec starts (see "Speaker pops" in [hardware.md](hardware.md)) |
 | `/etc/securetty` | The Alpine list plus `ttymxc0` |
 | `/etc/tsx/buttons-board.conf` | The five touch keys (names `power`, `home`, `lights`, `up`, `down`) |
-| `/etc/tsx/panel-app-board.conf` | The environment of the panel app (the display is `tsx_drm` on card0, the touch and keys `tsx_evdev`) and the device file that it waits for |
-| `/etc/tsx/panel-layout.json` | The default layout: a clock. The `power` key opens the settings overlay, the `lights` key turns the light bars on or off |
+| `/etc/tsx/panel-app-board.conf` | The program of the board (`tsx-panel-app-tss752` or `-tsw1050`), the environment of the panel app (the display is `tsx_drm` on card0, the touch and keys `tsx_evdev`) and the device file that it waits for |
+| `/etc/init.d/tsx-console`, `/usr/local/sbin/tsx-console-key` | The console profile: the ssh key file of TSXLOG and the idle state of the update (see "Profiles") |
+| `/etc/udev/rules.d/60-tsx-xx50-touch.rules` | The link `/dev/input/tsx-touch` to the touch controller of the board |
 | `/etc/asound.conf` | The PCMs of the codec: `default`/`speaker` and `media`, on a dmix that all users share (see "Audio and volume") |
 | `/etc/init.d/tsx-audio`, `/usr/local/bin/tsx-audio`, `/etc/tsx/audio.conf` | At boot: the codec path to the speaker, the softvol controls `Master` and `Media` and the saved levels. At shutdown: saves the levels |
 
@@ -85,9 +169,9 @@ The services of the panel run with the least privilege that they need. [security
 
 | Service | User | Why |
 |---|---|---|
-| `tsx-panel-app` | `tsx-panel-app` | The program draws the screen and talks to Home Assistant. It needs the display, the touch, the keys, the sound, the backlight, the light bars and the CPU frequency limits (groups and sysfs write access, see `PANEL_APP_LEDS` in `/etc/tsx/panel-app-board.conf`). Reboot, the setup window, the screen times in `panel.conf` and the layout install go through `tsx-panelctl`. |
+| `tsx-panel-app` (profile tessera) | `tsx-panel-app` | The program draws the screen and talks to Home Assistant. It needs the display, the touch, the keys, the sound, the backlight, the light bars and the CPU frequency limits (groups and sysfs write access, see `PANEL_APP_LEDS` in `/etc/tsx/panel-app-board.conf`). Reboot, the setup window, the screen times in `panel.conf` and the layout install go through `tsx-panelctl`. |
 | `tsx-sendspin` | `tsx-sendspin` | The player needs only the sound and avahi. |
-| `tsx-setupd` | `tsx-setup` | The setup page. `tsx-setup-helper` does its root actions. |
+| `tsx-setupd` (profile tessera) | `tsx-setup` | The setup page. `tsx-setup-helper` does its root actions. |
 | `tsx-panelctl`, `tsx-setup-helper` | root | The two root helpers. Each takes only a fixed list of commands. |
 | `tsx-boot-ok` | root | It writes the retry counters of the stock U-Boot env on the card. |
 | `tsx-boot-rescue`, `tsx-kernel-slots` | root (commands for an administrator) | They write the U-Boot env and the raw kernel slots of the card. |
@@ -111,7 +195,6 @@ At the first boot, `tsx-data` moves `/var/lib/tsx`, `/var/log`, `/root` and
 holds `panel.conf` (`/data/tsx/panel.conf`). So these files stay when p2
 changes:
 
-- the layout of the user, `/var/lib/tsx/panel-layout.json`
 - the identity of the panel app, `/var/lib/tsx/panel-app.conf`
 - the API encryption key (`HA_API_KEY` in `panel.conf`)
 - the ssh key of root, `/root/.ssh/authorized_keys`
@@ -142,8 +225,10 @@ save `UPDATE_MODE` and `UPDATE_AUTO_RESTART` in `panel.conf`, which win over
 the file.
 
 An automatic install runs only while the screen is off. The panel app writes
-the screen state for it (`/run/tsx-idled.state`). After `BLANK_TIMEOUT` (300 s
-by default) with no touch, the screen goes off and the update can start.
+the screen state for it (`/run/tsx-idled.state`). The screen counts as off
+when Tessera is in standby with the standby brightness 0, or after a Sleep
+from Home Assistant. With a standby brightness above 0, no automatic install
+starts. Then install from Home Assistant or run `tsx-autoupdate now`.
 
 The Home Assistant version of the panel is the version of `tsx-xx50-board`,
 for example `0.3.6`. An update of tsx-xx50-board, tsx-xx50-panel-app,
@@ -206,7 +291,7 @@ or a PC on the same network. There are two logins:
 A new panel has no settings. Until the first save, the pairing code works
 with no key push. The setup page sets these values: the API encryption key
 of the panel app, the Home Assistant URL for the login, the panel name, the
-time zone, the ssh key for root and the layout (the layout editor). Its
+time zone and the ssh key for root. Its
 Panel section has live controls: the screen, the brightness, the dim and off
 times and the light bars. See `docs/setup.md` of tsx-linux-common.
 
@@ -231,47 +316,26 @@ The device name is the host name in lowercase, for example
 `tss-752-00005e00532a`. The first start writes it to
 `/var/lib/tsx/panel-app.conf`.
 
-The device has these entities in Home Assistant:
+The panel app is Tessera ([tessera.md](tessera.md)). Its Home Assistant
+entities are those of Tessera (the settings, Wake, Sleep, the memory sensors)
+and, on the TSS-752, the light bars. The keys of both panels are event
+entities. [tessera.md](tessera.md), "What other services see", tells which
+functions of the setup page and of the other services Tessera does not have.
 
-| Entity | Function |
-|---|---|
-| Light bar left, Light bar right | The light bars (RGB, brightness). Off after each start. |
-| Screen | On or off. Off turns the backlight and the display output off. |
-| Backlight | The brightness, 1 to 100 %. |
-| Blank timeout, Dim timeout, Dim level | The screen settings (`BLANK_TIMEOUT`, `DIM_TIMEOUT`, `DIM_LEVEL` of `panel.conf`). |
-| Key power, Key home, Key lights, Key up, Key down | The keys: the event types `press` and `long` (0.8 s). |
-| Layout hash | The SHA-256 of the layout file in use. |
-| Update | The update of the panel packages. Install installs at once. |
-| Restart required | On while an installed update waits for a restart. |
-| Restart | A button that restarts the panel. |
-| Update mode | A select: `auto` or `manual` (`UPDATE_MODE` of `panel.conf`). |
-| Automatic restart | A switch (`UPDATE_AUTO_RESTART` of `panel.conf`). |
-| Last boot | A text sensor, device class timestamp, diagnostic: the time of the last boot in UTC. It changes at a reboot, and once when NTP sets the clock. |
+The panel app is not a browser. So it has no "Dark mode" switch and ignores
+`KIOSK_DARK`.
 
-The panel app is not a browser. So it has no "Dark mode" switch and ignores `KIOSK_DARK`. Its colors come from the layout file.
-
-The device also has two actions: `esphome.<device>_set_layout` (a layout as
-JSON text: the panel checks it, saves it and shows it) and
-`esphome.<device>_get_layout` (the layout in use, as an answer of the
-action). See "Layout from Home Assistant" in `docs/panel-app.md` of
-tsx-linux-common.
-
-Home Assistant can change the lights, the screen and the numbers. The
-device setting "Allow the device to perform Home Assistant actions" controls
-only the actions that the panel sends. These are card taps, card buttons and
-popups.
-
-The keys of the default layout:
+The keys:
 
 | Key | Action |
 |---|---|
-| `power` | Opens the settings overlay (brightness, dim and off times, Screen off, Lights, Open setup, Reboot, the address and the versions) |
+| `power` | Opens the settings page of Tessera, or closes it |
 | `home` | Page 1 |
-| `lights` | Light bars on or off (no Home Assistant call) |
+| `lights` | Light bars on or off (no Home Assistant call). The TSW-1050 has no light bars. |
 | `up`, `down` | The previous or the next page |
 
-A layout of the user can map the keys to other actions (the layout editor,
-"Keys"). A key press on a dark or dim screen only wakes the screen.
+Every key press sends the event `press` (or `long` after 0.8 s) to Home
+Assistant. A key press on a dark or dim screen only wakes the screen.
 
 ## Kernel package
 
@@ -281,13 +345,18 @@ tsx-xx50-kernel-lts gives the same kernel through `apk`:
 
 | File | Content |
 |---|---|
-| `/boot/uImage-lts`, `/boot/uInitrd-lts` | The kernel and the ramdisk (the boot splash, the start of the rescue system) |
+| `/boot/uImage-lts-tss752`, `/boot/uImage-lts-tsw1050` | The kernel of each board (one kernel build, the DTB of the board appended) |
+| `/boot/uInitrd-lts` | The ramdisk (the boot splash, the start of the rescue system). It is the same for both boards. |
 | `/boot/tsx-xx50-rescue-lts.img` | The rescue system for the rescue slot |
 | `/lib/modules/<release>/` | The modules |
 
 At install and at upgrade, the package runs
-`tsx-kernel-slots write /boot/uImage-lts /boot/uInitrd-lts`, but only on a
-TSS-752 that runs from its card. The command writes the normal slots and
+`tsx-kernel-slots write /boot/uImage-lts-<board> /boot/uInitrd-lts`, but only
+on a TSS-752 or a TSW-1050 that runs from its card. The hook takes the
+uImage of the board from the first compatible string of the board
+(`/proc/device-tree/compatible`). `tsx-kernel-slots write` checks that the
+DTB in the uImage is the DTB of the running board and refuses a kernel of
+the other board. The command writes the normal slots and
 reads them back. The golden slots keep the last good kernel. The new kernel
 starts at the next boot. If the command reports an error, run it again
 before a reboot. Then the package runs
@@ -318,27 +387,20 @@ on. So run `tsx-kernel-slots promote` once after the first good boot of a
 | Item | Value |
 |---|---|
 | Display | `tsx_drm` on `card0` (DRM/KMS, RGB565, page flips). No SDL, no Mesa. |
-| Input | `tsx_evdev` on the FT5x06 input device: touch, five fingers, the five keys. |
-| First picture | About 0.2 s after the program start (0.7 s after a cold boot). |
-| Page change | About 10 ms. |
+| Input | `tsx_evdev` on `/dev/input/tsx-touch`: touch, five fingers, the five keys. The udev rule `60-tsx-xx50-touch.rules` links it to the touch controller of the board (the FT5x06 of the TSS-752, the eGalax of the TSW-1050). |
+| Light bars | `tsx_leds` on `/run/tsx/leds/lightbar-left` and `lightbar-right`. `tsx-hw detect` links them at boot to the LED devices, or to a placeholder on a board with no light bars (`TSX_LIGHTBARS=no` in `board.sh`, the TSW-1050). |
 | Clock | The time and the time zone of Home Assistant (Home Assistant 2026.3 or newer sends the time zone). With an older Home Assistant, the clock shows UTC. |
 
 CPU speed: the board service `tsx-cpufreq` sets `ondemand` with
-`up_threshold` 40. The panel app sets the CPU to 1 GHz for 1.5 s after a
-touch, a key, a redraw or a wake (`CPUFREQ_BOOST_MS`). While the screen is
-off, it keeps the CPU at the lowest point, 167 MHz
-(`CPUFREQ_SCREEN_OFF=lowest`). The settings are in
+`up_threshold` 40. Tessera has no CPU boost. The settings of the board are in
 `/etc/tsx/panel-board.conf`.
 
-The dark screen: the panel app turns the backlight off and shows a black
-frame. The display output stays on, so the panel shows no white frame at the
-wake. The first touch on a dark or dim screen only wakes the screen.
+The dark screen: Tessera turns the backlight off. The display output stays
+on, so the panel shows no white frame at the wake. The first touch on a dark
+or dim screen only wakes the screen.
 
 The touch controller: `tsx-touch` keeps the FT5x06 in its active scan mode
 (`TOUCH_ALWAYS_ACTIVE=yes`). In its monitor mode, the controller can lose a
 short tap on a dark screen. `tsx-touch` writes the registers while the
 driver owns the device. After a reload of the `edt-ft5x06` module, run
 `rc-service tsx-touch restart`.
-
-Card design: the CPU draws all cards in software. Shadows, opacity below
-100 % and outlines cost the most. Radius, gradients and borders cost little.
