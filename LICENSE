@@ -3,7 +3,7 @@ Crestron TSS-752 touch panel (xx50 family, NXP i.MX53)
 Copyright (C) 2026 the tsx-mainline contributors
 
 The files in this repository (kernel/ build scripts, rootfs/, image/,
-esphome-lvgl/, tests/, ci/, docs/ and the other files written for this
+tessera/, tests/, ci/, docs/ and the other files written for this
 project) are free software; you can redistribute them and/or modify them under
 the terms of the GNU General Public License as published by the Free Software
 Foundation; either version 2 of the License, or (at your option) any later
@@ -17,8 +17,12 @@ details.
 The kernel this project builds (the tsx-xx50-lts branch of the kernel fork
 github.com/tsx-mainline/linux, based on Linux itself) keeps the Linux kernel's
 own license, GPL-2.0 with the syscall note; see that repository's COPYING
-file. The panel app program that esphome-lvgl/ builds links the C++ code of
-ESPHome, so the program as a whole is under GPL-3.0-or-later. Third-party
+file. The panel app program that tessera/ builds contains Tessera
+(github.com/MaxGramser/homeassistant_espscreen, AGPL-3.0-or-later), so that
+program as a whole is under AGPL-3.0-or-later. The changes that
+tessera/patches/ makes to the files of Tessera are under AGPL-3.0-or-later.
+The source archive of a release has the AGPL text, the NOTICE of Tessera and
+the corresponding source of that program (docs/tessera.md). Third-party
 software downloaded at build time keeps its own license.
 
 The full text of the GNU General Public License version 2 follows.

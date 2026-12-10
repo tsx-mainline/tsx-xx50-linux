@@ -24,23 +24,25 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            out/esphome-lvgl/pio-core
+            out/tessera-tss752/pio-core
+            out/tessera-tsw1050/pio-core
             ~/.cache/pip
-          key: panel-app-${{ hashFiles('esphome-lvgl/build.sh') }}
+          key: panel-app-${{ hashFiles('tessera/build.sh') }}
       - name: install python3-venv
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends python3-venv
-      - name: build the panel app (esphome-lvgl/build.sh esphome-lvgl/panel-app.yaml)
+      - name: build the panel app, Tessera, for each board (tessera/build.sh)
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
-        run: esphome-lvgl/build.sh esphome-lvgl/panel-app.yaml out/esphome-lvgl
-      - name: pack the source archive (esphome-lvgl/mksource.sh)
-        env:
-          TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
-        run: esphome-lvgl/mksource.sh out/esphome-lvgl out/dist "0.0.0-ci${{ github.run_number }}"
+        run: |
+          set -eu
+          for b in tss752 tsw1050; do
+            BOARD=$b tessera/build.sh out/tessera-$b
+            tessera/mksource.sh out/tessera-$b out/dist "0.0.0-ci${{ github.run_number }}"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: panel-app
           path: |
-            out/esphome-lvgl/tsx-xx50-panel
+            out/tessera-*/tsx-panel-app
             out/dist/*.tar.gz
           if-no-files-found: error

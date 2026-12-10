@@ -1,0 +1,367 @@
+# tsx-hw.yaml: the hardware of the xx50 panels and the link to the service for
+# the Tessera host build (tessera/build.sh). It is the same file for the
+# TSS-752 and the TSW-1050. What differs is in tessera/boards/<board>.yaml and
+# in the links that the board layer makes at boot (the touch device and the
+# light bars). It has the ids that the Tessera packages use:
+#   my_display          tsx_drm, the DRM/KMS output (tsx-linux-common)
+#   ts_touch            tsx_evdev, the touch controller of the board
+#   gpio_backlight_pwm  a float output that writes the sysfs backlight
+# The helpers are in tsx_tessera.h.
+esphome:
+  # PlatformIO native builds have no optimisation by default.
+  build_flags:
+    - -O2
+  includes:
+    - tsx_tessera.h
+
+# The identity and the API encryption key come from the service tsx-panel-app
+# at run time (tsx-linux-common, docs/panel-app.md "Identity and API key"):
+# the names from TSX_PANEL_APP_NAME and TSX_PANEL_APP_FRIENDLY_NAME, the key
+# from /run/tsx/esphome.key. The MAC comes from TSX_PANEL_APP_MAC
+# (host-mac.patch). gen.py gives the placeholder key of api: that tsx_runtime
+# needs.
+tsx_runtime:
+  key_file: /run/tsx/esphome.key
+
+display:
+  - platform: tsx_drm
+    id: my_display
+
+# /dev/input/tsx-touch is a link of the udev rule 60-tsx-xx50-touch.rules: the
+# FT5x06 of the TSS-752 or the eGalax of the TSW-1050. The touch range of the
+# device scales to the display.
+tsx_evdev:
+  - id: tsx_input
+    device: /dev/input/tsx-touch
+
+# The touch range comes from the input device. No polling: each touch
+# report reaches LVGL in the next loop.
+touchscreen:
+  - platform: tsx_evdev
+    id: ts_touch
+
+# features/backlight.yaml puts the light back_light on this output. The
+# level goes to /sys/class/backlight/<first>/brightness (or
+# $TSX_BACKLIGHT/brightness), scaled to max_brightness.
+output:
+  - platform: template
+    id: gpio_backlight_pwm
+    type: float
+    write_action:
+      - lambda: 'tsx_tessera::set_backlight(state);'
+
+# The two light bars (leds-group-multicolor devices of the TLC59116 drivers,
+# see docs/hardware.md "Light bars"). They are off after each start. The key
+# "lights" turns them on or off. The paths are links that tsx-hw makes at boot:
+# to the LED devices on the TSS-752, to a placeholder on a board with no light
+# bars (the TSW-1050). The board file sets LIGHT_BARS_INTERNAL: Home Assistant
+# does not show the lights of a board with no light bars.
+light:
+  - platform: tsx_leds
+    id: light_bar_left
+    name: Light bar left
+    led: /run/tsx/leds/lightbar-left
+    internal: ${LIGHT_BARS_INTERNAL}
+    icon: mdi:led-strip-variant
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 200ms
+  - platform: tsx_leds
+    id: light_bar_right
+    name: Light bar right
+    led: /run/tsx/leds/lightbar-right
+    internal: ${LIGHT_BARS_INTERNAL}
+    icon: mdi:led-strip-variant
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 200ms
+
+# The five touch keys of the screen (KEY_F13 to KEY_F17, top to bottom,
+# see rootfs/overlay/etc/tsx/buttons-board.conf). They come from the same
+# input device as the touch. trigger_on_initial_state: the first press after
+# the start is the first state of the sensor; without the option ESPHome
+# does not run on_state for it, and the first press of each key is lost.
+binary_sensor:
+  - platform: tsx_evdev
+    id: key_power
+    key: KEY_F13
+    internal: true
+    trigger_on_initial_state: true
+    on_state:
+      - script.execute: {id: tsx_key, key: 0, down: !lambda 'return x;'}
+  - platform: tsx_evdev
+    id: key_home
+    key: KEY_F14
+    internal: true
+    trigger_on_initial_state: true
+    on_state:
+      - script.execute: {id: tsx_key, key: 1, down: !lambda 'return x;'}
+  - platform: tsx_evdev
+    id: key_lights
+    key: KEY_F15
+    internal: true
+    trigger_on_initial_state: true
+    on_state:
+      - script.execute: {id: tsx_key, key: 2, down: !lambda 'return x;'}
+  - platform: tsx_evdev
+    id: key_up
+    key: KEY_F16
+    internal: true
+    trigger_on_initial_state: true
+    on_state:
+      - script.execute: {id: tsx_key, key: 3, down: !lambda 'return x;'}
+  - platform: tsx_evdev
+    id: key_down
+    key: KEY_F17
+    internal: true
+    trigger_on_initial_state: true
+    on_state:
+      - script.execute: {id: tsx_key, key: 4, down: !lambda 'return x;'}
+
+# The keys as Home Assistant event entities, with the same names and event
+# types as on the other panels: "press" at the release, "long" after 0.8 s.
+# A press that wakes the dark screen sends no event.
+event:
+  - platform: template
+    id: key_power_event
+    name: Key power
+    device_class: button
+    event_types: [press, long]
+  - platform: template
+    id: key_home_event
+    name: Key home
+    device_class: button
+    event_types: [press, long]
+  - platform: template
+    id: key_lights_event
+    name: Key lights
+    device_class: button
+    event_types: [press, long]
+  - platform: template
+    id: key_up_event
+    name: Key up
+    device_class: button
+    event_types: [press, long]
+  - platform: template
+    id: key_down_event
+    name: Key down
+    device_class: button
+    event_types: [press, long]
+
+# What a key does (tsx_tessera::keys holds the state of each key):
+# - A press on a dark screen wakes it, and does nothing more.
+# - A short press sends "press" and does the action of the key: power opens
+#   the settings page (or closes it), home shows page 1, lights turns the
+#   light bars on or off, up and down change the page.
+# - A press held for 0.8 s sends "long" and does no action.
+# Every press counts as use of the screen, as a touch does.
+script:
+  - id: tsx_key
+    mode: queued
+    max_runs: 10
+    parameters:
+      key: int
+      down: bool
+    then:
+      - lambda: |-
+          if (key < 0 || key >= tsx_tessera::K_COUNT) return;
+          auto &k = tsx_tessera::keys[key];
+          const uint32_t now = millis();
+          id(last_touch_ms) = now;
+          id(last_use_ms) = now;
+          if (down) {
+            k.pressed_at = now == 0 ? 1 : now;
+            k.long_sent = false;
+            k.woke = id(display_dimmed);
+            if (k.woke) id(wake_display).execute();
+            else id(tsx_key_hold).execute(key, (int) k.pressed_at);
+            return;
+          }
+          const bool act = k.pressed_at != 0 && !k.woke && !k.long_sent;
+          k.pressed_at = 0;
+          if (!act) return;
+          event::Event *events[] = {id(key_power_event), id(key_home_event), id(key_lights_event),
+                                    id(key_up_event), id(key_down_event)};
+          events[key]->trigger("press");
+          switch (key) {
+            case tsx_tessera::K_POWER:
+              if (settings_screen::visible()) id(go_home).execute();
+              else settings_screen::open();
+              break;
+            case tsx_tessera::K_HOME:
+              id(go_home).execute();
+              break;
+            case tsx_tessera::K_LIGHTS: {
+              const bool on = id(light_bar_left).remote_values.is_on() || id(light_bar_right).remote_values.is_on();
+              id(light_bar_left).make_call().set_state(!on).perform();
+              id(light_bar_right).make_call().set_state(!on).perform();
+              break;
+            }
+            case tsx_tessera::K_UP:
+              runtime_tiles::touch_input::step_page(-1);
+              break;
+            case tsx_tessera::K_DOWN:
+              runtime_tiles::touch_input::step_page(1);
+              break;
+          }
+  - id: tsx_key_hold
+    mode: parallel
+    parameters:
+      key: int
+      stamp: int
+    then:
+      - delay: !lambda "return tsx_tessera::KEY_LONG_MS;"
+      - lambda: |-
+          auto &k = tsx_tessera::keys[key];
+          if (k.pressed_at != (uint32_t) stamp || k.woke || k.long_sent) return;
+          k.long_sent = true;
+          event::Event *events[] = {id(key_power_event), id(key_home_event), id(key_lights_event),
+                                    id(key_up_event), id(key_down_event)};
+          events[key]->trigger("long");
+
+# The memory of the panel, in Home Assistant. They take the place of the two
+# PSRAM sensors of Tessera, which read 0 on the host (gen.py removes them).
+sensor:
+  - platform: template
+    name: "Memory used"
+    icon: mdi:memory
+    unit_of_measurement: MiB
+    device_class: data_size
+    state_class: measurement
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: 'return tsx_tessera::process_mib();'
+  - platform: template
+    name: "Memory available"
+    icon: mdi:memory
+    unit_of_measurement: MiB
+    device_class: data_size
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: 'return tsx_tessera::available_mib();'
+
+# The two intervals below:
+# - The first one does two things:
+#   - The firmware measures its free memory through runtime_tiles::heap_room,
+#     which the host build leaves empty. The first run sets it to the free
+#     memory of the panel. This cannot be an on_boot here: the on_boot of
+#     Tessera's core.yaml is one mapping, and a second on_boot replaces it.
+#   - Test aid: root touches the
+#     file "snapshot" in $TSX_PANEL_APP_OUT_DIR (default
+#     /run/tsx/panel-app.snapshot). The program removes it and saves the
+#     screen as a BMP file in $ESPHOME_SNAPSHOT_DIR.
+# - The second one is the link to the other services of the panel, twice a
+#   second (docs/tessera.md, "What other services see"). It takes the commands
+#   of tsx-panelctl from /run/tsx/panel-app/control.d (screen on and off, the
+#   backlight in percent, the light bars) and writes the state files that
+#   tsx-autoupdate and tsx-panelctl read (idled.state, panel-app.state,
+#   screen.state). Wake and Sleep are the buttons of Tessera, the backlight
+#   is the setting "Normal brightness".
+interval:
+  - interval: 2s
+    then:
+      - lambda: |-
+          static const bool heap_hooked = (runtime_tiles::heap_room = tsx_tessera::mem_available, true);
+          (void) heap_hooked;
+          static const std::string trigger = [] {
+            const char *d = getenv("TSX_PANEL_APP_OUT_DIR");
+            return d != nullptr && d[0] != '\0' ? std::string(d) + "/snapshot"
+                                                  : std::string("/run/tsx/panel-app.snapshot");
+          }();
+          if (std::remove(trigger.c_str()) == 0)
+            id(my_display).take_snapshot(nullptr);
+  - interval: 500ms
+    then:
+      - lambda: |-
+          for (const auto &line : tsx_tessera::take_control_lines()) {
+            tsx_tessera::Control c;
+            if (!tsx_tessera::parse_control(line, c)) {
+              ESP_LOGW("tsx_tessera", "control: refused a line of %u characters", (unsigned) line.size());
+              continue;
+            }
+            switch (c.kind) {
+              case tsx_tessera::Control::SCREEN_ON:
+                ESP_LOGI("tsx_tessera", "control: screen on");
+                id(wake_button).press();
+                break;
+              case tsx_tessera::Control::SCREEN_OFF:
+                ESP_LOGI("tsx_tessera", "control: screen off");
+                id(sleep_button).press();
+                break;
+              case tsx_tessera::Control::BACKLIGHT:
+                ESP_LOGI("tsx_tessera", "control: backlight %d%%", c.value);
+                settings_screen::set("brightness", (int32_t) std::max(5, c.value));
+                break;
+              case tsx_tessera::Control::LIGHTS:
+                ESP_LOGI("tsx_tessera", "control: light bars %s", c.set ? "set" : c.value ? "on" : "off");
+                for (light::LightState *l : {id(light_bar_left), id(light_bar_right)}) {
+                  auto call = l->make_call();
+                  call.set_state(c.set || c.value);
+                  if (c.set) {
+                    call.set_brightness(c.value / 100.0f);
+                    call.set_rgb(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f);
+                  }
+                  call.perform();
+                }
+                break;
+              default:
+                break;
+            }
+          }
+          const auto &cfg = screen_settings::current;
+          tsx_tessera::ScreenInfo s;
+          s.dimmed = id(display_dimmed);
+          s.dark = s.dimmed;
+          s.brightness_pct = cfg.brightness;
+          s.standby_pct = cfg.standby_brightness;
+          s.standby_s = cfg.standby_enabled ? cfg.standby_seconds : 0;
+          s.ha_connected = api::global_api_server != nullptr && api::global_api_server->is_connected();
+          auto &v = id(light_bar_left).remote_values;
+          s.lights = v.is_on() || id(light_bar_right).remote_values.is_on() ? 1 : 0;
+          s.bri = std::max(1, (int) lroundf(v.get_brightness() * 100));
+          s.r = (int) lroundf(v.get_red() * 255);
+          s.g = (int) lroundf(v.get_green() * 255);
+          s.b = (int) lroundf(v.get_blue() * 255);
+          tsx_tessera::publish_state(s);
+  # The setup banner: a bar over the whole screen while the pairing code of
+  # the setup page works (every 2 s, the file is /run/tsx-setup/screen.json).
+  # A new panel has no other way to show the code. The bar takes no touch.
+  - interval: 2s
+    then:
+      - lambda: |-
+          static lv_obj_t *bar = nullptr;
+          static lv_obj_t *label = nullptr;
+          static std::string shown;
+          const std::string text = tsx_tessera::setup_banner_text();
+          if (text == shown)
+            return;
+          shown = text;
+          if (text.empty()) {
+            if (bar != nullptr)
+              lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
+            ESP_LOGI("tsx_tessera", "setup banner off");
+            return;
+          }
+          if (bar == nullptr) {
+            bar = lv_obj_create(lv_layer_sys());
+            lv_obj_remove_style_all(bar);
+            lv_obj_set_pos(bar, 0, 0);
+            lv_obj_set_size(bar, LV_PCT(100), LV_SIZE_CONTENT);
+            lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(bar, lv_color_hex(0x10405A), 0);
+            lv_obj_set_style_pad_all(bar, 8, 0);
+            lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+            label = lv_label_create(bar);
+            lv_obj_set_width(label, LV_PCT(100));
+            lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
+            lv_obj_set_style_text_color(label, lv_color_hex(0xFFFFFF), 0);
+            lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_font(label, id(headline)->get_lv_font(), 0);
+          }
+          lv_label_set_text(label, text.c_str());
+          lv_obj_remove_flag(bar, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_move_foreground(bar);
+          // The code is on the screen only. The log line has no code.
+          ESP_LOGI("tsx_tessera", "setup banner on");

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """inject.py: write test events into an evdev node (the kernel passes them to
-every reader of the node). For the LVGL demo only, never with real controls.
+every reader of the node). For a test panel only: a tap on a tile of Tessera
+sends its Home Assistant action.
   inject.py key CODE [MS]       press and release a key (183 = KEY_F13), held MS ms (100)
   inject.py tap X Y             one touch tap at X,Y (screen pixels)
   inject.py hold X Y [MS]       one touch at X,Y held MS ms (default 800)

@@ -1,0 +1,70 @@
+Live camera view in the host program (tsx-xx50-linux, docs/tessera.md).
+
+live_view.cpp is the code of the ESP32-P4 and builds only for an ESP32 now.
+A host build defines USE_LIVE_VIEW, links libjpeg-turbo and binds LVGL and
+its display for live_view_host.cpp, which gen.py copies into the component.
+
+--- a/components/smart_display/__init__.py
++++ b/components/smart_display/__init__.py
+@@ -57,6 +57,8 @@
+         ota.request_ota_state_listeners()
+     if _esp32_p4():
+         await _p4(config)
++    elif CORE.is_host:
++        await _host_live(config)
+     _tier(config)
+ 
+ 
+@@ -134,6 +136,22 @@
+     cg.add(cg.RawExpression(f"live_view::bind({component})"))
+ 
+ 
++async def _host_live(config):
++    """tsx-xx50-linux: the live view of a host program (live_view_host.cpp, libjpeg-turbo, a tsx_drm display)."""
++    from esphome.const import CONF_ID
++
++    lvgl = CORE.config.get("lvgl")
++    lvgl = lvgl[0] if isinstance(lvgl, list) else lvgl
++    if not lvgl or not lvgl.get("displays"):
++        return
++    cg.add_define("USE_LIVE_VIEW")
++    cg.add_build_flag("-ljpeg")
++    component = await cg.get_variable(lvgl[CONF_ID])
++    display = await cg.get_variable(lvgl["displays"][0])
++    cg.add(cg.RawExpression(f"live_view::bind({component})"))
++    cg.add(cg.RawExpression(f"live_view::bind_display({display})"))
++
++
+ # ---- Plugins (docs/PLUGINS.md) ----
+ # The plugin API this core offers: plugin_api.h's PLUGIN_API_MAJOR/MINOR and the add-on's plugin_manifest.PLUGIN_API
+ # (a test keeps the three equal). A plugin builds on the same major from its own minor up, unless a minor between its
+--- a/components/smart_display/live_view.cpp
++++ b/components/smart_display/live_view.cpp
+@@ -9,7 +9,8 @@
+ // while nobody stopped the stream, so once close() returns nothing of it writes the glass any more and LVGL may draw
+ // there at once. Buffers live in PSRAM and go when the task has ended (tick()).
+ #include "live_view.h"
+-#if defined(USE_LIVE_VIEW) && defined(SCREEN_PICTURES)
++// tsx-xx50-linux: the P4 only; a host program has live_view_host.cpp.
++#if defined(USE_LIVE_VIEW) && defined(SCREEN_PICTURES) && defined(USE_ESP32)
+ #include <atomic>
+ #include <cerrno>
+ #include <cstdlib>
+--- a/components/smart_display/live_view.h
++++ b/components/smart_display/live_view.h
+@@ -310,6 +310,15 @@
+ namespace live_view {
+ // LVGL, which says how the glass is turned (smart_display/__init__.py binds it at boot).
+ void bind(esphome::lvgl::LvglComponent *lvgl);
++#ifdef USE_HOST
++}  // namespace live_view
++namespace esphome::display {
++class Display;
++}
++namespace live_view {
++// tsx-xx50-linux: the display that LVGL draws on (live_view_host.cpp writes the pictures into it).
++void bind_display(esphome::display::Display *display);
++#endif
+ // Whether this screen streams: a P4 whose panel ESP-IDF made with an RGB565 frame buffer, and LVGL bound.
+ bool available();
+ // Streams `url` into `area`, the screen as LVGL lays it out, looking as `look` says. -1 when it cannot start (no room

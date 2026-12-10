@@ -118,7 +118,7 @@ reader needs longer.
 2. Log in over the network:
    `ssh -i ~/.ssh/TSX-XX50 root@<panel-ip>`
 3. Check the version of the kernel: `uname -r`
-4. Look at the screen. The panel app must show your layout.
+4. Look at the screen. The panel app must show your tiles.
 5. Make sure that the top bar with the setup code is not on the screen. The
    bar shows only when the panel has no saved settings.
 6. Open the setup page and check the settings:
