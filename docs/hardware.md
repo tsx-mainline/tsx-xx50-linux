@@ -1,7 +1,8 @@
-# TSS-752 hardware
+# xx50 hardware
 
 This page lists the parts of the TSS-752 and how mainline Linux uses them.
-The board device tree is `imx53-crestron-tss752.dts` of the kernel branch
+The section "TSW-1050" at the end lists the parts of the TSW-1050.
+The TSS-752 device tree is `imx53-crestron-tss752.dts` of the kernel branch
 `tsx-xx50-lts`. Its comments tag each value as DECODED (read from the vendor
 kernel), LIKELY, GUESS or TESTED.
 
@@ -16,7 +17,7 @@ kernel), LIKELY, GUESS or TESTED.
 | Part | Linux | Status |
 |---|---|---|
 | SoC | NXP i.MX53, one Cortex-A8 core, 1 GiB RAM in two banks | Tested |
-| Boot | Stock U-Boot 2009.08 on the SD card (eSDHC1) | Tested |
+| Boot | Stock U-Boot 2009.08 or mainline U-Boot ([uboot.md](uboot.md)) on the SD card (eSDHC1) | Tested |
 | Boot splash | Ramdisk `/init` and `tsx-splash` on `fb0`, `fbcon=map:1` | Tested |
 | Ethernet | FEC in RMII mode, generic PHY at MDIO address 0, PHY reset GPIO7_6 | Tested, 100 Mbit |
 | Display | 800x480 RGB666 panel on IPU DI0, `imx-drm`, connector `card0-DPI-1` | Tested |
@@ -38,7 +39,7 @@ sensor and no ambient light sensor.
 
 ## Boot splash
 
-The stock U-Boot shows the Crestron logo. Then the kernel starts, and the
+The stock U-Boot shows the Crestron logo (mainline U-Boot shows nothing). Then the kernel starts, and the
 display driver takes the screen. The ramdisk (`image/mkinitrd.sh`) draws the
 splash of tsx-linux-common: Tux, the word mark and the status line
 "starting". The kernel keeps its text console off the LCD (`fbcon=map:1`), so
@@ -128,6 +129,9 @@ only.
 |---|---|
 | `/sys/class/leds/rgb:lightbar-left` | left bar (TLC59116 at 0x60) |
 | `/sys/class/leds/rgb:lightbar-right` | right bar (TLC59116 at 0x61) |
+
+The panel app writes them through the links `/run/tsx/leds/lightbar-left`
+and `lightbar-right` (`tsx-hw detect`).
 
 `multi_index` shows the color of each of the 12 values in
 `multi_intensity`: `green blue red` four times. `max_brightness` is 256.
@@ -353,3 +357,84 @@ for the tools of tsx-linux-common:
 | A reboot does not complete after a kernel oops | The kernel stops in the device shutdown and still feeds the watchdog. | Remove the PoE power, or push the back button (hardware reset). |
 | A short tap on the dark screen does nothing | The touch controller is in its monitor mode. | Check that `tsx-touch` runs (`rc-service tsx-touch status`). |
 | `temp8` of the DA9053 shows about -126 °C | The PMIC does not measure the junction temperature on this board. | Ignore the value. |
+
+## TSW-1050
+
+The TSW-1050 has the same SoC as the TSS-752 (NXP i.MX53) and the same
+kind of board. The device tree is `imx53-crestron-tsw1050.dts` of the kernel
+branch `tsx-xx50-lts`. It uses the same value tags as the TSS-752 device
+tree. The panel boots through mainline U-Boot, see [uboot.md](uboot.md). The
+status of each model is in [compatibility.md](compatibility.md). The
+TSW-1052 is expected to be the same board. Nobody has tested it.
+
+| Part | Linux | Status |
+|---|---|---|
+| SoC | NXP i.MX53, one Cortex-A8 core, 1 GiB RAM in two banks | Tested |
+| Boot | Mainline U-Boot on the SD card (eSDHC1), warm and cold boot | Tested |
+| Boot splash | Ramdisk `/init` and `tsx-splash` on `fb0`, 1280x800 | Tested |
+| Ethernet | FEC in RMII mode, SMSC LAN8720A at MDIO address 0, PHY reset GPIO7_6, PHY supply GPIO1_2 | Tested, 100 Mbit |
+| Display | 1280x800 LVDS panel on LDB channel 0 (SPWG, 24 bit), `imx-drm` | Tested |
+| Backlight | PWM2, `pwm-backlight`, with three enable GPIOs (GPIO1_13, GPIO2_12, GPIO7_10) | The screen is lit. The brightness steps are not checked. |
+| Touch | EETI eGalax at I2C3 0x04, `egalax_ts`, interrupt GPIO3_4 level low, reset GPIO3_3 | Tested |
+| Touch keys | Five key zones right of the picture, `touch-overlay`, `KEY_F13` to `KEY_F17` | Tested |
+| EEPROM | M24M01 at I2C2 0x54, `at24`, read only. U-Boot reads the MAC address from it. | Tested |
+| Audio playback | TLV320AIC3204 at I2C2 0x18, SSI2, `simple-audio-card` named `tsw1050-aic3204` | Tested: the speaker sound is clean by ear. |
+| Audio capture | One digital (PDM) microphone on the codec, `ti,dmic-data-pin` of `tlv320aic32x4` | Tested at 16 kHz |
+| Panel app | Tessera, 1280x800, 5 x 5 grid ([tessera.md](tessera.md)) | The first frame and the touch input are tested. The pairing with Home Assistant is not checked. |
+| PMIC | DA9053 at I2C1 0x48, `da9052`. U-Boot reads its rails. | Not checked in Linux |
+| CPU frequency | `cpufreq-dt`, operating points up to 800 MHz | Not checked. The top rate is a guess. |
+| Watchdog | WDOG1, `imx2-wdt` | Not checked |
+
+The panel has no light sensor, no light bars and no LEDs behind the keys. The
+panel has no UART that you can use.
+
+### Boot
+
+U-Boot sets up the board before the kernel starts: the DDR (the DCD of
+`u-boot.imx`), the AIPS bridges, the M4IF registers, the clock gates, the
+backlight, the Ethernet supply and the PHY reset. The device tree has no
+code for these steps. The kernel keeps the clock gates that U-Boot turned
+on (`clk_ignore_unused` in the command line). The boot ROM leaves the DDR
+and the PLL2 at 333 MHz, and U-Boot keeps these rates.
+
+### MAC address
+
+The MAC fuses of the tested panel are blank. U-Boot reads the MAC from the
+board EEPROM (I2C2 0x54: the value `0xdeadbabe` at offset 0 and the MAC at
+offset 0x10) and writes it to the `local-mac-address` of the `ethernet0`
+node of the device tree. `board.sh` reads it from there. The card holds
+no MAC.
+
+### Ethernet
+
+The FEC needs the 50 MHz reference clock of the PHY. The PHY supply
+(GPIO1_2, the regulator `fec-pwr-on`) must be on before the PHY reset. The
+device tree keeps the energy-detect power-down of the PHY off, because the PHY
+stops its clock while the cable has no signal. What GPIO1_2 powers is not
+known. A guess is the 50 MHz reference clock.
+
+### Touch and keys
+
+The eGalax sends 10-byte packets. It holds its interrupt line low while a
+packet waits, so the interrupt is level low. The raw range is 0 to 32767 on
+both axes. The picture covers x 0 to about 29900 and the full height. The
+five keys are at x about 31700 to 32700. Their centers are at about 14, 32,
+51, 68 and 88 percent of the height. The device tree maps the picture and
+the keys with a `touch-overlay` node. A touch between the picture and the
+keys is dropped. The driver resets the controller at each start. The reset
+line is GPIO3_3.
+
+The udev rule `60-tsx-xx50-touch.rules` links the touch controller of the
+board to `/dev/input/tsx-touch`. The panel app reads that link.
+
+### UART1
+
+UART1 uses no DMA on this panel. With DMA, the SDMA reports "Timeout
+waiting for CH0 ready" when a getty runs on `ttymxc0`.
+
+### Parts that are not checked
+
+- The PMIC, the CPU frequency table and the watchdog (table above).
+- The brightness steps of the backlight.
+- A `mic_sel_3v3` GPIO of the vendor board path may select a microphone.
+  Its use is not known.

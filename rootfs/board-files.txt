@@ -1,0 +1,30 @@
+# The files of rootfs/overlay that the package tsx-xx50-board owns, one path
+# for each line. The image owns only etc/fstab, etc/inittab, the profile files
+# and the apk key (rootfs/profiles/image.list, tsx-keys).
+# tsx-aports lists the same files in the APKBUILD of tsx-xx50-board.
+# mkrootfs.sh takes them from this repository instead of the package for the
+# TSW-1050 or with TSX_BOARD_FILES=repo. tests/test-profiles.sh checks the list.
+etc/asound.conf
+etc/conf.d/watchdog
+etc/init.d/tsx-audio
+etc/init.d/tsx-boot-ok
+etc/init.d/tsx-console
+etc/init.d/tsx-cpufreq
+etc/init.d/tsx-touch
+etc/modprobe.d/tsx-xx50-audio.conf
+etc/modules-load.d/tsx-xx50.conf
+etc/securetty
+etc/tsx/audio.conf
+etc/tsx/buttons-board.conf
+etc/tsx/motd.board
+etc/tsx/panel-app-board.conf
+etc/tsx/panel-board.conf
+etc/udev/rules.d/60-tsx-xx50-touch.rules
+usr/local/bin/tsx-audio
+usr/local/lib/tsx/board.sh
+usr/local/sbin/tsx-boot-ok
+usr/local/sbin/tsx-boot-rescue
+usr/local/sbin/tsx-console-key
+usr/local/sbin/tsx-hw
+usr/local/sbin/tsx-kernel-slots
+usr/local/sbin/tsx-uboot-install

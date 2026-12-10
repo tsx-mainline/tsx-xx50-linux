@@ -1,18 +1,24 @@
 #!/bin/sh
-# Build the xx50 kernel for the stock Crestron U-Boot 2009.08.
+# Build the xx50 kernel for the mainline U-Boot (stock card protocol).
 #
-#   kernel/build-kernel.sh <kernel-tree> <out-dir>
+#   [BOARDS="tss752 tsw1050"] kernel/build-kernel.sh <kernel-tree> <out-dir>
 #
-# <kernel-tree> is a checkout of the tsx-xx50-lts branch. The build runs in
-# docker (image tsx-xx50-build from ci/Dockerfile, built on first use).
+# <kernel-tree> is a checkout of the tsx-xx50-lts branch. One kernel build
+# (one zImage, one module tree) serves both boards. The build runs in docker
+# (image tsx-xx50-build from ci/Dockerfile, built on first use).
 # Output in <out-dir>:
-#   zImage-dtb     zImage with the board DTB appended
-#   uImage         legacy U-Boot image of zImage-dtb, load and entry 0x71000000
-#   <board>.dtb    the board DTB
-#   modules/       the module tree (lib/modules/<release>)
+#   zImage                    the kernel, with no DTB
+#   imx53-crestron-<board>.dtb   the DTB of each board
+#   zImage-dtb-<board>        the zImage with the DTB of the board appended
+#   uImage-<board>            legacy U-Boot image of zImage-dtb-<board>, load
+#                             and entry 0x71000000
+#   modules/                  the module tree (lib/modules/<release>)
 #   kernel.release, kernel.config, kernel.commit
-# The stock U-Boot reads 0x2000 sectors (4 MiB) from the kernel slot. The
-# script stops with an error if uImage is larger.
+# <board> is tss752 or tsw1050 (BOARDS lists the boards, default both). The
+# uImage of one board does not start on the other board: tsx-kernel-slots
+# refuses to write it there.
+# The U-Boot reads 0x2000 sectors (4 MiB) from the kernel slot. The script
+# stops with an error if a uImage is larger.
 #
 # Memory at boot: U-Boot reads the uImage to 0x70800000 and the ramdisk to
 # 0x70D00000, and leaves the ramdisk there. It copies the zImage to the load
@@ -27,7 +33,7 @@ REPO=$(cd "$HERE/.." && pwd)
 KSRC=$(cd "$1" && pwd)
 OUT=$(mkdir -p "$2" && cd "$2" && pwd)
 B=$OUT/kbuild
-BOARD=${BOARD:-imx53-crestron-tss752}
+BOARDS=${BOARDS:-tss752 tsw1050}
 IMAGE=${IMAGE:-tsx-xx50-build}
 J=${J:-$(nproc)}
 SLOT_MAX=$((0x2000 * 512))
@@ -52,8 +58,15 @@ if grep -q 'not in final' "$OUT/config.log"; then
 	grep -A1 'not in final' "$OUT/config.log" | grep -E 'Value requested|Actual value' || true
 fi
 
-echo "== build zImage, $BOARD.dtb and the modules (-j$J)"
-run "$MK zImage nxp/imx/$BOARD.dtb modules"
+DTBS=
+for b in $BOARDS; do
+	case $b in
+	tss752|tsw1050) DTBS="$DTBS nxp/imx/imx53-crestron-$b.dtb";;
+	*) echo "ERROR: BOARDS holds tss752 or tsw1050, not $b" >&2; exit 1;;
+	esac
+done
+echo "== build zImage, the DTBs of $BOARDS and the modules (-j$J)"
+run "$MK zImage$DTBS modules"
 rm -rf "$OUT/modules"
 run "$MK modules_install INSTALL_MOD_PATH=$OUT/modules INSTALL_MOD_STRIP=1 >/dev/null"
 
@@ -68,18 +81,21 @@ if [ "$KEND" -ge "$RAMDISK" ]; then
 	exit 1
 fi
 
-echo "== pack the uImage"
-cp "$B/arch/arm/boot/dts/nxp/imx/$BOARD.dtb" "$OUT/$BOARD.dtb"
-cat "$B/arch/arm/boot/zImage" "$OUT/$BOARD.dtb" > "$OUT/zImage-dtb"
+echo "== pack the uImages"
 REL=$(cat "$B/include/config/kernel.release")
 echo "$REL" > "$OUT/kernel.release"
 cp "$B/.config" "$OUT/kernel.config"
 git -C "$KSRC" log -1 --format="%H %s" > "$OUT/kernel.commit" 2>/dev/null || echo unknown > "$OUT/kernel.commit"
-run "mkimage -A arm -O linux -T kernel -C none -a $LOADADDR -e $LOADADDR -n 'tsx-xx50 $REL' -d $OUT/zImage-dtb $OUT/uImage >/dev/null"
-SZ=$(stat -c %s "$OUT/uImage")
-echo "uImage: $SZ bytes, slot limit $SLOT_MAX bytes ($((SZ * 100 / SLOT_MAX)) percent)"
-if [ "$SZ" -gt "$SLOT_MAX" ]; then
-	echo "ERROR: uImage is larger than the 4 MiB kernel slot of the stock U-Boot" >&2
-	exit 1
-fi
-echo "== done: $OUT/uImage ($REL)"
+cp "$B/arch/arm/boot/zImage" "$OUT/zImage"
+for b in $BOARDS; do
+	cp "$B/arch/arm/boot/dts/nxp/imx/imx53-crestron-$b.dtb" "$OUT/imx53-crestron-$b.dtb"
+	cat "$OUT/zImage" "$OUT/imx53-crestron-$b.dtb" > "$OUT/zImage-dtb-$b"
+	run "mkimage -A arm -O linux -T kernel -C none -a $LOADADDR -e $LOADADDR -n 'tsx-xx50 $REL' -d $OUT/zImage-dtb-$b $OUT/uImage-$b >/dev/null"
+	SZ=$(stat -c %s "$OUT/uImage-$b")
+	echo "uImage-$b: $SZ bytes, slot limit $SLOT_MAX bytes ($((SZ * 100 / SLOT_MAX)) percent)"
+	if [ "$SZ" -gt "$SLOT_MAX" ]; then
+		echo "ERROR: uImage-$b is larger than the 4 MiB kernel slot of the U-Boot" >&2
+		exit 1
+	fi
+done
+echo "== done: $OUT/uImage-<board> for $BOARDS ($REL)"

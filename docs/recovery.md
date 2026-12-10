@@ -1,6 +1,6 @@
 # Recovery
 
-This page describes the rescue system of the TSS-752 and the ways back to the stock firmware. Use it when the panel does not start the panel app, when a new kernel or root file system does not boot, or when you want the stock firmware back.
+This page describes the rescue system of the TSS-752 and the TSW-1050 and the ways back to the stock firmware. Use it when the panel does not start the panel app, when a new kernel or root file system does not boot, or when you want the stock firmware back.
 
 For the boot path and the retry counters of U-Boot, see [README.md](../README.md), "Boot path". For the install, see [install.md](install.md).
 
@@ -142,7 +142,7 @@ The install does not change the stock card. To go back:
 3. Put the stock card in the panel.
 4. Power on the panel.
 
-The rescue system cannot write U-Boot safely, and it never does. If the stock card is lost or damaged, `tsx-restore-stock` writes a dump of the stock card onto this card. You need a dump of the full stock card, made before the install ([install.md](install.md), "Make a dump of the stock card", step 6). The dump of the first MiB is not enough.
+The rescue system cannot write U-Boot safely, and it never does. If the stock card is lost or damaged, `tsx-restore-stock` writes a dump of the stock card onto this card. You need a dump of the full stock card, made before the install ([install.md](install.md), "Make a dump of the stock card", step 6). The dump of the first MiB is not enough. For the TSW-1050, keep its stock card. `tsx-restore-stock` is not checked on the TSW-1050.
 
 **Warning:** The restore deletes TSX - LINUX, the panel data, the rescue system and TSXLOG on this card. Do not power off the panel during the restore.
 

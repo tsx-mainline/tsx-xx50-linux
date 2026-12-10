@@ -13,6 +13,9 @@
 #  - "restore" copies the golden slots back to the normal slots
 #  - "rescue" writes a rescue slot image (header + gzip) at 0x300000, refuses
 #    a damaged or too large one, and writes nothing when the slot has it
+#  - the model check: a uImage whose appended DTB names another board (or has
+#    no DTB) is refused, --force writes it, a board with no compatible string
+#    is refused
 #  - the refusals, with no change to the card: a wrong disk id, a partition
 #    below 16 MiB, a uImage larger than 4 MiB, a uInitrd larger than 384 KiB,
 #    a file that is not a U-Boot image, a ramdisk given as the kernel
@@ -29,14 +32,40 @@ ok()  { N=$((N + 1)); echo "  ok: $*"; }
 bad() { F=$((F + 1)); echo "  FAIL: $*"; }
 MIB=1048576
 
-# mkimg FILE TYPE NAME DATA_BYTES: a legacy U-Boot image header (OS Linux,
-# ARM, TYPE 2 kernel or 3 ramdisk) and DATA_BYTES of random data.
+# mkimg FILE TYPE NAME DATA_BYTES [COMPAT]: a legacy U-Boot image header (OS
+# Linux, ARM, TYPE 2 kernel or 3 ramdisk) and DATA_BYTES of random data. A
+# kernel (TYPE 2) is a zImage header (magic 0x016f2818 at 0x24, the end at
+# 0x2c) of DATA_BYTES with a small DTB appended. The first compatible string
+# of the DTB is COMPAT (default crestron,tss752), then fsl,imx53. COMPAT
+# "none": no DTB.
 mkimg() {
 	python3 - "$@" <<'EOF'
 import os, struct, sys
 f, typ, name, n = sys.argv[1], int(sys.argv[2]), sys.argv[3].encode(), int(sys.argv[4])
-hdr = struct.pack(">IIIIIIIBBBB32s", 0x27051956, 0, 0, n, 0x70008000, 0x70008000, 0, 5, 2, typ, 0, name)
-open(f, "wb").write(hdr + os.urandom(n))
+compat = sys.argv[5] if len(sys.argv) > 5 else "crestron,tss752"
+body = bytearray(os.urandom(n))
+dtb = b""
+if typ == 2 and n >= 64:
+    body[0x24:0x28] = struct.pack("<I", 0x016f2818)
+    body[0x28:0x30] = struct.pack("<II", 0, n)
+    if compat != "none":
+        strs = b"compatible\0model\0"
+        val = compat.encode() + b"\0fsl,imx53\0"
+        def prop(nameoff, data):
+            return struct.pack(">III", 3, len(data), nameoff) + data + bytes(-len(data) % 4)
+        st = struct.pack(">I", 1) + b"\0\0\0\0"
+        st += prop(11, b"Test board\0") + prop(0, val)
+        st += struct.pack(">I", 1) + b"soc\0" + struct.pack(">I", 2)
+        st += struct.pack(">II", 2, 9)
+        off_rsv = 40
+        off_st = off_rsv + 16
+        off_str = off_st + len(st)
+        total = off_str + len(strs)
+        dtb = struct.pack(">IIIIIIIIII", 0xd00dfeed, total, off_st, off_str, off_rsv, 17, 16, 0, len(strs), len(st)) + bytes(0)
+        dtb += bytes(off_rsv - len(dtb)) + bytes(16) + st + strs
+data = bytes(body) + dtb
+hdr = struct.pack(">IIIIIIIBBBB32s", 0x27051956, 0, 0, len(data), 0x70008000, 0x70008000, 0, 5, 2, typ, 0, name)
+open(f, "wb").write(hdr + data)
 EOF
 }
 
@@ -59,6 +88,8 @@ EOF
 range() { dd if="$1" bs=$MIB skip=$(($2 / MIB)) count=$(($3 / MIB)) 2>/dev/null | sha256sum | cut -d' ' -f1; }
 padded() { { cat "$1"; dd if=/dev/zero bs=1 count=$(($2 - $(wc -c < "$1"))) 2>/dev/null; } | sha256sum | cut -d' ' -f1; }
 
+export TSX_DT_COMPAT="$T/compat"
+printf 'crestron,tss752\0fsl,imx53\0' > "$T/compat"
 mkimg "$T/uImage" 2 "tsx-xx50 6.18.54-tsx-xx50" 3000000
 mkimg "$T/uInitrd" 3 "tsx-xx50 initrd (rescue 1)" 200
 mkcard "$T/card" 0x7458a050 32768
@@ -184,6 +215,34 @@ head -c 4096 /dev/urandom > "$T/junk"
 refuse "not a U-Boot image" "$T/card.orig" "$T/junk" "$T/uInitrd"
 refuse "a ramdisk as the kernel" "$T/card.orig" "$T/uInitrd" "$T/uInitrd"
 refuse "no uInitrd file" "$T/card.orig" "$T/uImage" "$T/uInitrd.none"
+
+echo "== model check (the DTB in the uImage against the running board)"
+mkimg "$T/uImage.1050" 2 "tsx-xx50 6.18.54-tsx-xx50" 200000 crestron,tsw1050
+mkimg "$T/uImage.nodtb" 2 "tsx-xx50 no dtb" 200000 none
+printf 'crestron,tsw1050\0fsl,imx53\0' > "$T/compat.1050"
+refuse "a TSW-1050 kernel on a TSS-752" "$T/card.orig" "$T/uImage.1050" "$T/uInitrd"
+grep -q 'kernel for crestron,tsw1050, but this board is crestron,tss752' "$T/out" && ok "the message names both models" || bad "message: $(cat "$T/out")"
+refuse "a kernel with no appended DTB" "$T/card.orig" "$T/uImage.nodtb" "$T/uInitrd"
+grep -q 'no appended DTB' "$T/out" && ok "the message says there is no DTB" || bad "message: $(cat "$T/out")"
+TSX_DT_COMPAT="$T/compat.1050" refuse "a TSS-752 kernel on a TSW-1050" "$T/card.orig" "$T/uImage" "$T/uInitrd"
+TSX_DT_COMPAT="$T/none" refuse "a board with no compatible string" "$T/card.orig" "$T/uImage" "$T/uInitrd"
+grep -q 'no compatible string' "$T/out" && ok "the message says the board has no compatible string" || bad "message: $(cat "$T/out")"
+cp "$T/card.orig" "$T/card"
+if TSX_DT_COMPAT="$T/compat.1050" TSX_CARD_DEV="$T/card" $SH "$TOOL" write "$T/uImage.1050" "$T/uInitrd" > "$T/out" 2>&1; then ok "a TSW-1050 kernel on a TSW-1050: written"; else bad "1050 on 1050: $(cat "$T/out")"; fi
+[ "$(range "$T/card" $((0x800000)) $((4 * MIB)))" = "$(padded "$T/uImage.1050" $((4 * MIB)))" ] && ok "the TSW-1050 kernel is in the normal slot" || bad "1050 slot content"
+cp "$T/card.orig" "$T/card"
+if TSX_CARD_DEV="$T/card" $SH "$TOOL" write --force "$T/uImage.1050" "$T/uInitrd" > "$T/out" 2>&1; then ok "--force writes a kernel of another model"; else bad "--force: $(cat "$T/out")"; fi
+grep -q 'model of the kernel is not checked' "$T/out" && ok "--force says that it skips the check" || bad "--force message"
+[ "$(range "$T/card" $((0x800000)) $((4 * MIB)))" = "$(padded "$T/uImage.1050" $((4 * MIB)))" ] && ok "--force: the kernel is in the normal slot" || bad "--force slot content"
+cp "$T/card.orig" "$T/card"
+if TSX_CARD_DEV="$T/card" $SH "$TOOL" write --force "$T/uImage.nodtb" "$T/uInitrd" >/dev/null 2>&1; then ok "--force writes a kernel with no DTB"; else bad "--force, no DTB"; fi
+refuse_force() {
+	cp "$2" "$T/c"
+	if TSX_CARD_DEV="$T/c" $SH "$TOOL" write --force "$3" "$4" > "$T/out" 2>&1; then bad "$1: --force did not refuse"
+	elif cmp -s "$2" "$T/c"; then ok "$1: --force still refuses"; else bad "$1: card changed"; fi
+}
+refuse_force "a ramdisk as the kernel" "$T/card.orig" "$T/uInitrd" "$T/uInitrd"
+refuse_force "a wrong disk id" "$T/card.id" "$T/uImage.1050" "$T/uInitrd"
 
 echo "== $N passed, $F failed"
 [ "$F" = 0 ]

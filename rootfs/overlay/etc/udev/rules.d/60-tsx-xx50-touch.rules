@@ -1,0 +1,6 @@
+# The touch controller of the xx50 panel as /dev/input/tsx-touch (the panel
+# app reads it, tessera/tsx-hw.yaml). Each board has one of them:
+# the FT5x06 of the TSS-752 (driver edt_ft5x06), the eGalax of the TSW-1050
+# (driver egalax_ts, "EETI eGalax Touch Screen").
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*ft5x06*", SYMLINK+="input/tsx-touch"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="EETI eGalax Touch Screen", SYMLINK+="input/tsx-touch"

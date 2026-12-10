@@ -3,7 +3,7 @@
 # Write a kernel (uImage) and a ramdisk (uInitrd) into the raw slots of the
 # xx50 boot card, from the running panel.
 #
-#   tsx-kernel-slots write <uImage> <uInitrd>
+#   tsx-kernel-slots write [--force] <uImage> <uInitrd>
 #   tsx-kernel-slots promote [--force]
 #   tsx-kernel-slots restore
 #   tsx-kernel-slots rescue <tsx-xx50-rescue.img>
@@ -54,8 +54,20 @@
 # and no partition below 16 MiB, the uImage is a legacy ARM kernel image of
 # at most 4 MiB, the uInitrd is a legacy ramdisk image of at most 384 KiB.
 #
+# The model check: the uImage holds the DTB of one board, appended to the
+# zImage (the TSS-752 and the TSW-1050 have one uImage each). "write" reads
+# this DTB and compares its first compatible string (for example
+# crestron,tss752) with the first compatible string of the running board
+# (/proc/device-tree/compatible). It refuses a kernel of another board, a
+# uImage with no appended DTB, and a board with no compatible string. A
+# kernel of the wrong board does not start, so the check protects the panel.
+# --force skips only this check. The checks of the images and of the card
+# stay.
+#
 # Env: TSX_CARD_DEV  the boot card (default /dev/mmcblk0). A file works too
 #                    (host tests).
+#      TSX_DT_COMPAT  the compatible file of the running board (default
+#                    /proc/device-tree/compatible, host tests).
 #      TSX_RUN       the run directory (default /run, host tests).
 # Exit status: 0 done, 1 refused or failed (a failed read-back check: run
 # the command again before a reboot).
@@ -98,6 +110,52 @@ check_image() {
 	_sz=$(wc -c < "$1")
 	[ "$_sz" -le "$3" ] || die "$1: $_sz bytes, more than the $3 bytes that U-Boot reads"
 	[ $((64 + $(u32be "$1" 12))) -le "$_sz" ] || die "$1: shorter than its header says"
+}
+
+# dtb_compat FILE: the compatible strings of the DTB appended to a uImage,
+# one on each line (the first is the most specific). The zImage header has
+# its end offset at 0x2c. The DTB starts there. Prints nothing when the
+# uImage has no appended DTB. Needs awk (busybox).
+dtb_compat() {
+	[ "$(u32le "$1" $((64 + 36)))" -eq $((0x016f2818)) ] || return 0
+	_o=$((64 + $(u32le "$1" $((64 + 44)))))
+	[ "$(u32be "$1" "$_o")" -eq $((0xd00dfeed)) ] || return 0
+	_n=$(u32be "$1" $((_o + 4)))
+	[ "$_n" -ge 40 ] && [ "$_n" -le 262144 ] || return 0
+	dd if="$1" bs=1 skip="$_o" count="$_n" 2>/dev/null | od -An -v -tu1 | awk '
+	{ for (i = 1; i <= NF; i++) b[n++] = $i }
+	function u32(o) { return ((b[o] * 256 + b[o + 1]) * 256 + b[o + 2]) * 256 + b[o + 3] }
+	END {
+		if (u32(0) != 3490578157 || u32(8) + 8 > n) exit 0
+		sb = u32(12); p = u32(8)
+		if (u32(p) != 1) exit 0
+		p += 4; while (p < n && b[p] != 0) p++
+		p = int((p + 4) / 4) * 4
+		while (p + 4 <= n) {
+			t = u32(p); p += 4
+			if (t == 4) continue
+			if (t != 3) exit 0
+			len = u32(p); q = sb + u32(p + 4); p += 8
+			name = ""; while (q < n && b[q] != 0) { name = name sprintf("%c", b[q]); q++ }
+			if (name == "compatible") {
+				s = ""
+				for (k = 0; k < len; k++) { if (b[p + k] == 0) { print s; s = "" } else s = s sprintf("%c", b[p + k]) }
+				exit 0
+			}
+			p = int((p + len + 3) / 4) * 4
+		}
+	}'
+}
+
+# check_model FILE: the kernel in FILE is for the running board.
+check_model() {
+	_cf=${TSX_DT_COMPAT:-/proc/device-tree/compatible}
+	_want=
+	[ ! -r "$_cf" ] || _want=$(tr '\0' '\n' < "$_cf" | head -n 1)
+	[ -n "$_want" ] || die "the running board has no compatible string ($_cf): cannot check the model of $1. Nothing written. Use --force only if you know the model."
+	_have=$(dtb_compat "$1" | head -n 1)
+	[ -n "$_have" ] || die "$1 has no appended DTB with a compatible string: cannot check the model. Nothing written. Use --force only if you know the model."
+	[ "$_have" = "$_want" ] || die "$1 is a kernel for $_have, but this board is $_want. Nothing written. Use the uImage of this board."
 }
 
 check_card() {
@@ -201,10 +259,17 @@ name_at() {
 
 case "${1:-}" in
 write)
-	[ $# -eq 3 ] || die "usage: tsx-kernel-slots write <uImage> <uInitrd>"
+	_force=
+	if [ "${2:-}" = --force ]; then _force=1; shift; fi
+	[ $# -eq 3 ] || die "usage: tsx-kernel-slots write [--force] <uImage> <uInitrd>"
 	check_image "$2" 2 $((4 * MIB))
 	check_image "$3" 3 $((0x300 * 512))
 	check_card
+	if [ -n "$_force" ]; then
+		echo "tsx-kernel-slots: --force: the model of the kernel is not checked"
+	else
+		check_model "$2"
+	fi
 	TMP=$(mktemp -d)
 	trap 'rm -rf "$TMP"' EXIT
 	echo "tsx-kernel-slots: $(dd if="$2" bs=1 skip=32 count=32 2>/dev/null | tr -d '\0') to the normal slots of $DEV"

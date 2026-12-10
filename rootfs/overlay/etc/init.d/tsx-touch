@@ -10,13 +10,20 @@
 # driver keeps the default, so this service writes the two registers after
 # the driver has bound. The driver resets the controller only at probe, so
 # the values stay until the next boot. TOUCH_ALWAYS_ACTIVE=no in
-# /etc/tsx/panel-board.conf turns this off.
+# /etc/tsx/panel-board.conf turns this off. A board with another touch
+# controller (TSX_TOUCH_CHIP of board.sh, the eGalax of the TSW-1050) has
+# nothing to set.
 description="TSX xx50 touch controller always active"
 depend() { after tsx-setup; }
 start() {
 	TOUCH_ALWAYS_ACTIVE=yes
 	[ -r /etc/tsx/panel-board.conf ] && . /etc/tsx/panel-board.conf
 	[ "$TOUCH_ALWAYS_ACTIVE" = yes ] || return 0
+	. "${TSX_BOARD_CONF:-/usr/local/lib/tsx/board.sh}" 2>/dev/null
+	if [ "${TSX_TOUCH_CHIP:-ft5x06}" != ft5x06 ]; then
+		einfo "Touch controller $TSX_TOUCH_CHIP: nothing to set"
+		return 0
+	fi
 	dev=
 	for d in /sys/bus/i2c/drivers/edt_ft5x06/*-0038; do [ -e "$d" ] && dev=${d##*/}; done
 	if [ -z "$dev" ]; then

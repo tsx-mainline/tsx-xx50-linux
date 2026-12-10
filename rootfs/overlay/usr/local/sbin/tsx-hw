@@ -22,14 +22,46 @@
 #                 blue, red for each of the four RGB LEDs, brightness 0..256)
 #   REASON=TEXT   why the parts are missing
 #
+# detect also makes the links of the light bars for the panel app
+# (tessera/tsx-hw.yaml): $TSX_RUN_DIR/leds/lightbar-left and
+# lightbar-right. With TSX_LIGHTBARS=yes (board.sh) they point to the LED
+# devices rgb:lightbar-left and rgb:lightbar-right, also before the driver
+# has made them. With TSX_LIGHTBARS=no (the TSW-1050) they point to a
+# placeholder folder with the files of an LED device of one color
+# (brightness, max_brightness 255) that the panel app may write. So the
+# light does not fail there and nothing changes on the panel.
+#
 # The services read the file, not the system: tsx-config, tsx-bt, tsx-voice,
 # tsx-panelctl and the setup page. If the file is missing, they act as on a
 # panel with all parts.
 #
-# Test hook: TSX_RUN_DIR (the facts file directory).
+# Test hooks: TSX_RUN_DIR (the facts file directory), TSX_BOARD_CONF,
+# TSX_SYS_LEDS (default /sys/class/leds), TSX_LED_GROUP (the group of the
+# placeholder files, default tsx-panel-app).
 set -u
 RUN=${TSX_RUN_DIR:-/run/tsx}
 CONF=$RUN/hw.conf
+[ ! -r "${TSX_BOARD_CONF:-/usr/local/lib/tsx/board.sh}" ] || . "${TSX_BOARD_CONF:-/usr/local/lib/tsx/board.sh}"
+SYS_LEDS=${TSX_SYS_LEDS:-/sys/class/leds}
+
+# leds: the links of the light bars (see above).
+leds() {
+	mkdir -p "$RUN/leds" || return 1
+	for b in left right; do
+		l=$RUN/leds/lightbar-$b
+		rm -rf "$l"
+		if [ "${TSX_LIGHTBARS:-yes}" = yes ]; then
+			ln -s "$SYS_LEDS/rgb:lightbar-$b" "$l" || return 1
+		else
+			mkdir -p "$RUN/leds/none-$b" || return 1
+			echo 255 > "$RUN/leds/none-$b/max_brightness"
+			echo 0 > "$RUN/leds/none-$b/brightness"
+			chgrp "${TSX_LED_GROUP:-tsx-panel-app}" "$RUN/leds/none-$b/brightness" 2>/dev/null
+			chmod 664 "$RUN/leds/none-$b/brightness"
+			ln -s "$RUN/leds/none-$b" "$l" || return 1
+		fi
+	done
+}
 
 facts() {
 	echo "MIC=no"
@@ -47,7 +79,8 @@ detect)
 	mkdir -p "$RUN" || exit 1
 	facts > "$CONF.tmp.$$" && chmod 644 "$CONF.tmp.$$" && mv "$CONF.tmp.$$" "$CONF" || {
 		rm -f "$CONF.tmp.$$"; echo "tsx-hw: cannot write $CONF" >&2; exit 1; }
-	msg=$(grep -v '^REASON=' "$CONF" | tr '\n' ' ' | sed 's/ $//')
+	leds || echo "tsx-hw: cannot make the light bar links in $RUN/leds" >&2
+	msg="$(grep -v '^REASON=' "$CONF" | tr '\n' ' ' | sed 's/ $//') lightbars=${TSX_LIGHTBARS:-yes}"
 	echo "tsx-hw: $msg"
 	logger -t tsx-hw "$msg" 2>/dev/null || true
 	;;
