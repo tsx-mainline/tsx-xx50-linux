@@ -5,6 +5,7 @@
 #
 #   tests/test-boot-ok.sh
 #
+# The env of the stock TSS-752 U-Boot and of the xx50 mainline U-Boot.
 # Also: a good normal boot writes run/tsx/boot-ok with the slot sum
 # (TSX_BOOT_SLOTS), a golden boot does not.
 # Env: ALPINE_IMAGE (default alpine:3.24, armv7 as on the panel; a host of
@@ -31,6 +32,7 @@ mkenv "$T/normal.img" good bootdelay=3 "bootcmd_SD2=mmc read 0 \${loadaddr} 0x40
 mkenv "$T/golden.img" good bootdelay=3 "bootcmd_SD2=mmc read 0 \${loadaddr} 0x6000 0x2000" rd_loadaddr=0x70D00000 boot_retry=11 golden_boot_retry=3 golden=1
 mkenv "$T/badcrc.img" bad bootdelay=3 "bootcmd_SD2=x" rd_loadaddr=0x70D00000 boot_retry=9 golden_boot_retry=0 golden=0
 mkenv "$T/foreign.img" good bootdelay=3 bootcmd=boot boot_retry=9 golden=0
+mkenv "$T/mainline.img" good bootdelay=-2 "bootcmd=run tsx_boot" boot_retry=1 golden_boot_retry=0 golden=0 product_name=TSW-1050
 cp "$T/normal.img" "$T/dry.img"
 cp "$T/normal.img" "$T/fallback.img"
 cp "$T/golden.img" "$T/reset.img"
@@ -64,7 +66,12 @@ echo "$out" | grep -q "golden slots" && same golden.img && ok "golden boot: noth
 out=$(bo badcrc.img write); rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q "CRC is bad" && same badcrc.img && ok "bad CRC: refused" || bad "bad CRC ($rc): $out"
 out=$(bo foreign.img write); rc=$?
-[ $rc -ne 0 ] && echo "$out" | grep -q "does not look like" && same foreign.img && ok "foreign env: refused" || bad "foreign env ($rc): $out"
+[ $rc -ne 0 ] && echo "$out" | grep -q "is not the env of the stock" && same foreign.img && ok "foreign env: refused" || bad "foreign env ($rc): $out"
+out=$(bo mainline.img write)
+e=$(penv mainline.img)
+echo "$out" | grep -q "env written and checked: boot_retry=8" && echo "$e" | grep -qx boot_retry=8 &&
+	echo "$e" | grep -qx "bootcmd=run tsx_boot" && echo "$e" | grep -qx product_name=TSW-1050 &&
+	ok "the env of the xx50 mainline U-Boot: boot_retry=8, other variables kept" || bad "mainline env: $out $e"
 out=$(bo dry.img --dry-run)
 echo "$out" | grep -q "would set: boot_retry=8" && same dry.img && ok "dry run: nothing written" || bad "dry run: $out"
 out=$(bo dry.img --status)

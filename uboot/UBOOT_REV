@@ -1,0 +1,5 @@
+# The U-Boot of the xx50 cards: a commit of github.com/tsx-mainline/u-boot.
+url=https://github.com/tsx-mainline/u-boot
+branch=tsx-xx50
+base=v2026.10
+commit=5cc0ca6988cfc770719fc719730fdea313c57c72

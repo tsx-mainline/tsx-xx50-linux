@@ -1,0 +1,130 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Write a U-Boot (u-boot.imx) to the boot card of the running xx50 panel.
+#
+#   tsx-uboot-install [--yes] [--dry-run] <u-boot.imx>
+#   tsx-uboot-install --restore <saved-area>
+#
+# The card keeps its environment (0xC0000, 128 KiB: the MAC, the panel
+# identity and the retry counters), the slots and the partitions. The script
+# writes only the range 0x400 to the end of the new U-Boot. Use it to change a
+# card from the stock Crestron U-Boot to mainline U-Boot (docs/uboot.md), or
+# to write a newer mainline U-Boot.
+#
+# Before the write, the script saves the old range 0x400 to 0xC0000 to
+# /root/tsx-uboot-saved-<time>.bin and prints the command that writes it
+# back. --restore writes such a file back to 0x400.
+#
+# It refuses to write when:
+#   - the file has no i.MX53 IVT (0xd1002040) or has a signature (CSF)
+#   - the file is larger than 0xbfc00 bytes (it would reach the env)
+#   - the env at 0xC0000 has a bad CRC: mainline U-Boot would start with its
+#     default env and the stock env (the tsid) would be lost. U-Boot still
+#     reads the MAC from the board EEPROM. Use --yes to write anyway.
+#   - the card has a partition below 16 MiB or not the disk id 0x7458a050
+# After the write, it reads the range back and compares it.
+#
+# WARNING: the panel starts only when this range holds a good U-Boot. If the
+# write fails or the new U-Boot does not start, write the card on a PC again
+# (docs/uboot.md, "Restore").
+#
+# --yes       do not stop at a bad env CRC
+# --dry-run   do all checks, write nothing
+# Env: TSX_CARD_DEV  the boot card (default /dev/mmcblk0). A file works too
+#                    (host tests).
+#      TSX_SAVE_DIR  where the old range goes (default /root)
+# Exit status: 0 done, 1 refused or failed, 2 usage.
+set -eu
+
+DEV=${TSX_CARD_DEV:-/dev/mmcblk0}
+SAVE_DIR=${TSX_SAVE_DIR:-/root}
+UBOOT_OFF=1024
+ENV_OFF=786432
+ENV_SIZE=131072
+MAX=$((ENV_OFF - UBOOT_OFF))
+
+usage() { awk 'NR > 2 && !/^#/ {exit} NR > 2 {sub(/^# ?/, ""); print}' "$0"; exit 2; }
+die() { echo "tsx-uboot-install: ERROR: $*" >&2; exit 1; }
+say() { echo "tsx-uboot-install: $*"; }
+
+YES=0 DRY=0 RESTORE=0
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--yes|-y) YES=1;;
+	--dry-run|-n) DRY=1;;
+	--restore) RESTORE=1;;
+	-h|--help) usage;;
+	-*) usage;;
+	*) break;;
+	esac
+	shift
+done
+[ $# -eq 1 ] || usage
+NEW=$1
+[ -f "$NEW" ] || die "$NEW is not a file"
+[ -b "$DEV" ] || [ -f "$DEV" ] || die "$DEV is not a block device or a file"
+
+# u32le FILE OFFSET: a 32-bit little-endian value
+u32le() {
+	set -- $(dd if="$1" bs=1 skip="$2" count=4 2>/dev/null | od -An -tu1)
+	[ $# -eq 4 ] || return 1
+	echo $(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+}
+
+# The card: the disk id and no partition below 16 MiB (the raw area)
+id=$(u32le "$DEV" 440) || die "cannot read the MBR of $DEV"
+[ "$id" = $((0x7458a050)) ] || die "$DEV has the disk id $(printf 0x%08x "$id"), not 0x7458a050 (not an xx50 card)"
+for n in 0 1 2 3; do
+	st=$(u32le "$DEV" $((446 + 16 * n + 8)))
+	[ "$st" = 0 ] || [ "$st" -ge 32768 ] || die "$DEV has a partition at sector $st, below 16 MiB"
+done
+
+size=$(wc -c < "$NEW" | tr -d ' ')
+if [ "$RESTORE" = 1 ]; then
+	[ "$size" = "$MAX" ] || die "$NEW has $size bytes, not $MAX (not a file of this script)"
+else
+	[ "$size" -le "$MAX" ] || die "$NEW has $size bytes, more than $MAX: it would reach the env at 0xC0000"
+	[ "$(od -An -tx1 -N4 "$NEW" | tr -d ' \n')" = d1002040 ] || die "$NEW has no i.MX53 IVT at its start (not a u-boot.imx)"
+	csf=$(u32le "$NEW" 24)
+	[ "$csf" = 0 ] || die "$NEW has a signature (CSF $(printf 0x%x "$csf")): the panels boot only unsigned images"
+fi
+
+# The env: the CRC32 of bytes 4..128 KiB, stored little endian at 0
+envcrc() {
+	dd if="$DEV" bs=4096 skip=$((ENV_OFF / 4096)) count=$((ENV_SIZE / 4096)) 2>/dev/null |
+		tail -c $((ENV_SIZE - 4)) | gzip -c | tail -c 8 | head -c 4 | od -An -tu4 | tr -d ' '
+}
+want=$(u32le "$DEV" $ENV_OFF)
+have=$(envcrc)
+if [ "$want" = "$have" ]; then
+	say "the env at 0xC0000 is valid and stays as it is"
+elif [ "$RESTORE" = 1 ] || [ "$YES" = 1 ]; then
+	say "WARNING: the env at 0xC0000 has a bad CRC. U-Boot starts with its default env."
+else
+	die "the env at 0xC0000 has a bad CRC. Mainline U-Boot would start with its default env. Use --yes to write anyway."
+fi
+
+if [ "$DRY" = 1 ]; then
+	say "dry run: all checks passed, $size bytes would go to $DEV at 0x400"
+	exit 0
+fi
+
+stamp=$(date +%Y%m%d-%H%M%S)
+saved=$SAVE_DIR/tsx-uboot-saved-$stamp.bin
+if [ "$RESTORE" = 0 ]; then
+	mkdir -p "$SAVE_DIR"
+	dd if="$DEV" of="$saved" bs=1024 skip=1 count=$((MAX / 1024)) 2>/dev/null || die "cannot save the old U-Boot to $saved"
+	[ "$(wc -c < "$saved" | tr -d ' ')" = "$MAX" ] || die "the saved file $saved is short"
+	say "the old range 0x400..0xC0000 is in $saved"
+fi
+
+say "write $size bytes to $DEV at 0x400"
+dd if="$NEW" of="$DEV" bs=1024 seek=1 conv=notrunc,fsync 2>/dev/null || die "the write failed. Do not restart the panel. Run the script again."
+sync
+[ -b "$DEV" ] && echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || :
+if dd if="$DEV" bs=1024 skip=1 count=$(((size + 1023) / 1024)) 2>/dev/null | head -c "$size" | cmp -s - "$NEW"; then
+	say "read-back OK. The new U-Boot starts at the next boot."
+else
+	die "the read-back is not the same. Do not restart the panel. Run the script again."
+fi
+[ "$RESTORE" = 1 ] || say "to go back: tsx-uboot-install --restore $saved"

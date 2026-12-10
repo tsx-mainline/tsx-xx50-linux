@@ -2,11 +2,21 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check an xx50 card image without the panel.
 
-    image/check-card.py <card.img> <stock-card-dump>
+    image/check-card.py [--model MODEL] <card.img> <stock-card-dump>
+    image/check-card.py [--model MODEL] --uboot <u-boot.imx> [--cfg <dcd.cfg>] <card.img>
+
+--model MODEL  tss752 (default) or tsw1050: the model of the appended DTB
+               and the size of the splash frame
+--uboot FILE   the card has mainline U-Boot (image/mkcard.sh --uboot)
+--cfg FILE     the imximage.cfg of that U-Boot build (u-boot-SET.dcd.cfg):
+               the DCD of the card must make the same writes in the same
+               order
 
 Checks:
-  - the stock U-Boot and env range [0x400, 0xE0000) is byte-identical to the
-    stock dump, and the env CRC is valid
+  - stock U-Boot: the range [0x400, 0xE0000) is byte-identical to the stock
+    dump. Mainline U-Boot: the card holds u-boot.imx at 0x400 (an IVT, no
+    signature), its DCD matches --cfg, and the environment at 0xC0000 is the
+    xx50 default (bootcmd, retry counters). Both: the env CRC is valid
   - the MBR: disk id, three partitions, no overlap with the raw area (16 MiB)
   - the uImage headers in both kernel slots: magic, CRCs, type, load and
     entry 0x71000000, size within the 4 MiB slot that U-Boot reads
@@ -21,7 +31,9 @@ Checks:
     partitions
 Exit code 0 when all checks pass.
 """
+import argparse
 import gzip
+import re
 import shutil
 import struct
 import subprocess
@@ -38,6 +50,7 @@ INITRD_READ = 0x300 * 512
 LOADADDR = 0x71000000
 RESCUE_OFF, RESCUE_AREA = 0x300000, 5 << 20
 DISK_ID = 0x7458A050
+MODELS = {"tss752": ("Crestron TSS-752", "800x480"), "tsw1050": ("Crestron TSW-1050", "1280x800")}
 
 failures = []
 
@@ -118,18 +131,87 @@ def fdt_parse(blob):
     return total, version, depth, props
 
 
-def main():
-    if len(sys.argv) != 3:
-        print(__doc__)
-        return 2
-    img = open(sys.argv[1], "rb")
-    stock = open(sys.argv[2], "rb")
+def dcd_writes(f):
+    """The DCD writes of the card (file object), and the commands that are
+    not plain 32-bit writes."""
+    _hdr, _entry, _r1, dcd, _bdata, self_, csf, _r2 = struct.unpack("<8I", read(f, UBOOT_START, 32))
+    off = UBOOT_START + dcd - self_
+    _tag, ln, _ver = struct.unpack(">BHB", read(f, off, 4))
+    writes, bad, p = [], [], off + 4
+    while p < off + ln:
+        t, cl, par = struct.unpack(">BHB", read(f, p, 4))
+        if cl < 4:
+            bad.append(f"zero-length command at 0x{p:x}")
+            break
+        body = read(f, p + 4, cl - 4)
+        if t != 0xCC or par != 0x04:
+            bad.append(f"command 0x{t:02x}/0x{par:02x} at 0x{p:x}")
+        else:
+            writes += [struct.unpack(">II", body[i:i + 8]) for i in range(0, len(body), 8)]
+        p += cl
+    return csf, writes, bad
 
-    print("== stock U-Boot and env")
-    a = read(img, UBOOT_START, ENV_END - UBOOT_START)
-    b = read(stock, UBOOT_START, ENV_END - UBOOT_START)
-    check(a == b, "bytes 0x400..0xE0000 are identical to the stock dump")
+
+def cfg_writes(path):
+    """The DATA 4 lines of an imximage.cfg, in order."""
+    res = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = re.match(r"\s*DATA\s+4\s+(0x[0-9a-fA-F]+)\s+(0x[0-9a-fA-F]+)", line)
+            if m:
+                res.append((int(m.group(1), 16), int(m.group(2), 16)))
+    return res
+
+
+def env_vars(env):
+    """The variables of an env area (CRC, then NAME=value strings)."""
+    res = {}
+    for item in env[4:].split(b"\0"):
+        if not item:
+            break
+        k, _, v = item.decode(errors="replace").partition("=")
+        res[k] = v
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--model", default="tss752", choices=sorted(MODELS))
+    ap.add_argument("--uboot")
+    ap.add_argument("--cfg")
+    ap.add_argument("card")
+    ap.add_argument("stock", nargs="?")
+    a = ap.parse_args()
+    if bool(a.uboot) == bool(a.stock) or (a.cfg and not a.uboot):
+        ap.print_usage()
+        return 2
+    model_text, splash = MODELS[a.model]
+    img = open(a.card, "rb")
+
     env = read(img, ENV_START, ENV_END - ENV_START)
+    if a.stock:
+        print("== stock U-Boot and env")
+        stock = open(a.stock, "rb")
+        x = read(img, UBOOT_START, ENV_END - UBOOT_START)
+        y = read(stock, UBOOT_START, ENV_END - UBOOT_START)
+        check(x == y, "bytes 0x400..0xE0000 are identical to the stock dump")
+    else:
+        print("== mainline U-Boot and env")
+        ub = open(a.uboot, "rb").read()
+        check(len(ub) <= ENV_START - UBOOT_START, f"u-boot.imx ({len(ub)} bytes) ends below the env at 0xC0000")
+        check(read(img, UBOOT_START, len(ub)) == ub, "the card holds u-boot.imx at 0x400")
+        csf, writes, bad = dcd_writes(img)
+        check(csf == 0, "no signature (CSF pointer 0)")
+        check(not bad, "the DCD has only 32-bit write commands" + (f" ({', '.join(bad)})" if bad else ""))
+        print(f"      DCD: {len(writes)} writes")
+        if a.cfg:
+            check(writes == cfg_writes(a.cfg), f"the DCD makes the writes of {a.cfg} in the same order")
+        v = env_vars(env)
+        if "crestron_uboot_version" in v:
+            print("      the env of the stock U-Boot (a card that changed to mainline U-Boot)")
+        else:
+            check(v.get("bootcmd") == "run tsx_boot", "env: bootcmd=run tsx_boot")
+        check(all(k in v for k in ("boot_retry", "golden_boot_retry", "golden")), "env: the retry counters")
     check(struct.unpack("<I", env[:4])[0] == zlib.crc32(env[4:]), "U-Boot env CRC is valid")
     check(read(img, 0x200, 0x200) == bytes(0x200), "bytes 0x200..0x400 are zero")
     check(read(img, ENV_END, 0x100000 - ENV_END) == bytes(0x100000 - ENV_END), "bytes 0xE0000..0x100000 are zero")
@@ -179,8 +261,9 @@ def main():
         model = props.get(":model", b"").rstrip(b"\0").decode()
         compat = props.get(":compatible", b"").split(b"\0")
         print(f"      model '{model}', compatible {[c.decode() for c in compat if c]}")
-        check(model == "Crestron TSS-752" and b"fsl,imx53" in compat, "model and compatible")
-        check("/chosen:stdout-path" in props, "chosen node with stdout-path")
+        check(model == model_text and b"fsl,imx53" in compat, f"model '{model_text}' and compatible")
+        if a.model == "tss752":
+            check("/chosen:stdout-path" in props, "chosen node with stdout-path")
         mem = props.get("/memory@70000000:reg", b"")
         check(struct.unpack(">4I", mem) == (0x70000000, 0x20000000, 0xB0000000, 0x20000000) if len(mem) == 16 else False,
               "memory: 512 MiB at 0x70000000 and 512 MiB at 0xB0000000")
@@ -191,7 +274,7 @@ def main():
                 t.write(dtb)
                 t.flush()
                 r = subprocess.run([dtc, "-q", "-I", "dtb", "-O", "dts", t.name], capture_output=True, text=True)
-                check(r.returncode == 0 and "Crestron TSS-752" in r.stdout, "dtc decompiles the DTB")
+                check(r.returncode == 0 and model_text in r.stdout, "dtc decompiles the DTB")
 
     print("== ramdisk slots")
     rds = []
@@ -203,7 +286,7 @@ def main():
         names = cpio_names(gzip.decompress(rds[0]))
         print(f"      {len(names)} entries")
         for want in ("init", "dev/console", "usr/local/bin/tsx-splash",
-                     "usr/share/tsx/splash/splash-800x480.ppm", "usr/share/tsx/splash/font-16.psf"):
+                     f"usr/share/tsx/splash/splash-{splash}.ppm", "usr/share/tsx/splash/font-16.psf"):
             check(want in names, f"the ramdisk has /{want}")
     except (OSError, ValueError) as e:
         check(False, f"the ramdisk is a gzip newc cpio ({e})")
@@ -232,11 +315,11 @@ def main():
     bs = read(img, p1, 512)
     label = bs[0x2B:0x36] if bs[0x36:0x3B] == b"FAT16" or bs[0x36:0x3B] == b"FAT12" else bs[0x47:0x52]
     check(label.strip() == b"TSXLOG", f"p1 FAT label TSXLOG (got {label!r})")
-    sb = read(img, p2 + 1024, 256)
+    sb = read(img, p2 + 1024, 256).ljust(256, b"\0")
     check(struct.unpack("<H", sb[56:58])[0] == 0xEF53, "p2 ext4 superblock magic")
     check(sb[120:136].rstrip(b"\0") == b"tsxroot", "p2 label tsxroot")
     if len(parts) == 3:
-        sb = read(img, parts[2][2] * 512 + 1024, 256)
+        sb = read(img, parts[2][2] * 512 + 1024, 256).ljust(256, b"\0")
         check(struct.unpack("<H", sb[56:58])[0] == 0xEF53, "p3 ext4 superblock magic")
         check(sb[120:136].rstrip(b"\0") == b"tsxdata", "p3 label tsxdata")
 

@@ -1,4 +1,4 @@
-TSXLOG: the FAT partition of the xx50 card (Crestron TSS-752)
+TSXLOG: the FAT partition of the xx50 card (Crestron TSS-752 and TSW-1050)
 
 Any PC can read and write this partition. The panel mounts it at
 /mnt/tsxlog. Use it to move files between a PC and the panel, for example

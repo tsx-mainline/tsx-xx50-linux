@@ -26,8 +26,8 @@
 # TSX_MAC_DEV, TSX_ENV_OFFSET, TSX_ENV_SIZE) with a CRC32 in its first 4
 # bytes. The script writes it with fw_setenv (u-boot-tools) and reads it
 # back: the CRC is valid, the new values are there, and all other variables
-# are unchanged. It refuses to write an env with a bad CRC or one that does
-# not look like the env of the stock TSS-752 U-Boot.
+# are unchanged. It refuses to write an env with a bad CRC or one that is
+# not the env of the stock TSS-752 U-Boot or of the xx50 mainline U-Boot.
 #
 # After a good boot from the normal slots, the script also writes
 # $TSX_RUN/tsx/boot-ok with the sum of the normal slots at the start of the
@@ -53,8 +53,11 @@ printf '%s 0x%x 0x%x\n' "$TSX_MAC_DEV" "$TSX_ENV_OFFSET" "$TSX_ENV_SIZE" > "$cfg
 readenv() {
 	out=$($FWTO_CMD fw_printenv -c "$cfg" 2>&1) || die "fw_printenv failed or timed out after ${FWTO} s: $out"
 	printf '%s\n' "$out" | grep -qi 'bad crc' && die "the env CRC is bad: nothing written"
-	printf '%s\n' "$out" | grep -q '^bootcmd_SD2=' && printf '%s\n' "$out" | grep -q '^rd_loadaddr=0x70D00000$' ||
-		die "the env does not look like the env of the stock TSS-752 U-Boot: nothing written"
+	# The env of the stock TSS-752 U-Boot, or of the xx50 mainline U-Boot
+	# (docs/uboot.md). Both use the same retry counters.
+	{ printf '%s\n' "$out" | grep -q '^bootcmd_SD2=' && printf '%s\n' "$out" | grep -q '^rd_loadaddr=0x70D00000$'; } ||
+		{ printf '%s\n' "$out" | grep -q '^bootcmd=run tsx_boot$' && printf '%s\n' "$out" | grep -q '^boot_retry='; } ||
+		die "the env is not the env of the stock TSS-752 U-Boot or of the xx50 U-Boot: nothing written"
 	printf '%s\n' "$out"
 }
 getv() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
