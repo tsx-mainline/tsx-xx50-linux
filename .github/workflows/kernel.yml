@@ -39,22 +39,33 @@ jobs:
           image/mkinitrd.sh out/kernel out/kernel
           image/mkrescue.sh out/kernel
 
+      - name: each uImage holds the DTB of its own board
+        run: |
+          set -eu
+          for b in tss752 tsw1050; do
+            other=tsw1050; [ "$b" = tss752 ] || other=tss752
+            tail -c "$(stat -c %s out/kernel/imx53-crestron-$b.dtb)" out/kernel/uImage-$b | cmp - out/kernel/imx53-crestron-$b.dtb
+            grep -qa "crestron,$b" out/kernel/uImage-$b
+            ! tail -c "$(stat -c %s out/kernel/imx53-crestron-$b.dtb)" out/kernel/uImage-$b | grep -qa "crestron,$other"
+          done
+
       - name: kernel release, commit, sizes
         id: info
         run: |
           echo "release=$(cat out/kernel/kernel.release)" >> "$GITHUB_OUTPUT"
           cat out/kernel/kernel.release out/kernel/kernel.commit
-          ls -l out/kernel/uImage out/kernel/uInitrd out/kernel/tsx-xx50-rescue.img out/kernel/*.dtb
+          ls -l out/kernel/uImage-* out/kernel/uInitrd out/kernel/tsx-xx50-rescue.img out/kernel/*.dtb
 
       - uses: actions/upload-artifact@v4
         with:
           name: kernel-${{ steps.info.outputs.release }}
           path: |
-            out/kernel/uImage
+            out/kernel/uImage-tss752
+            out/kernel/uImage-tsw1050
             out/kernel/uInitrd
             out/kernel/tsx-xx50-rescue.img
             out/kernel/rescue.manifest
-            out/kernel/zImage-dtb
+            out/kernel/zImage
             out/kernel/*.dtb
             out/kernel/kernel.release
             out/kernel/kernel.commit

@@ -14,7 +14,8 @@ jobs:
       - name: ci/lint.sh
         run: sh ci/lint.sh
 
-  # The host tests need no hardware and no compiler. tests/test-board.sh runs
+  # The host tests need no hardware. Only tests/test-tessera-state.sh
+  # compiles (c++ of the runner). tests/test-board.sh runs
   # the board layer with the shared code of tsx-linux-common (the tag in
   # COMMON_REF). The panels run busybox sh, so the tests run with it.
   host-tests:
@@ -32,21 +33,41 @@ jobs:
           ref: ${{ steps.common.outputs.ref }}
           path: tsx-linux-common
       - name: install the tools of the tests
-        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends busybox e2fsprogs
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends busybox e2fsprogs device-tree-compiler
       - name: use busybox sh as sh
         run: |
           mkdir -p "$RUNNER_TEMP/sh-busybox"
           printf '#!/bin/sh\nexec busybox sh "$@"\n' > "$RUNNER_TEMP/sh-busybox/sh"
           chmod 755 "$RUNNER_TEMP/sh-busybox/sh"
           echo "$RUNNER_TEMP/sh-busybox" >> "$GITHUB_PATH"
-      - name: tests/test-board.sh - board values, hardware facts, panel app environment, layouts
+      - name: tests/test-board.sh - board values, hardware facts, panel app environment
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
         run: sh tests/test-board.sh
+      - name: tests/test-tessera-state.sh - the screen state files of Tessera, read by tsx-autoupdate
+        env:
+          TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
+        run: sh tests/test-tessera-state.sh
+      - name: tests/test-profiles.sh - the image profiles, the image files and board-files.txt (busybox sh)
+        run: sh tests/test-profiles.sh
+      - name: tests/test-console.sh - the console profile, the ssh key file, the font and the issue text (busybox sh)
+        env:
+          TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
+        run: sh tests/test-console.sh
+      - name: tests/test-tessera-boards.sh - the board files of Tessera, the program of the board
+        env:
+          TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
+        run: sh tests/test-tessera-boards.sh
       - name: tests/test-kernel-slots.sh - kernel slot writer on a card image file
         run: sh tests/test-kernel-slots.sh
       - name: tests/test-boot-ok.sh - U-Boot retry counters on made-up envs (armv7 Alpine container)
         run: sh tests/test-boot-ok.sh
+      - name: tests/test-uboot-tools.sh - dcd2imximage.py, the U-Boot checks of check-card.py, UBOOT_REV
+        run: sh tests/test-uboot-tools.sh
+      - name: tests/test-uboot-install.sh - tsx-uboot-install on card image files (busybox sh)
+        run: sh tests/test-uboot-install.sh
+      - name: tests/test-check-card-uboot.sh - image/check-card.py --uboot on good and bad card images
+        run: sh tests/test-check-card-uboot.sh
       - name: tests/test-rescue-tools.sh - tsx-boot-rescue, tsx-boot-mainline, tsx-restore-stock (busybox sh)
         run: sh tests/test-rescue-tools.sh
       - name: tests/test-init.sh - the ramdisk program, env, rescue archive, RESCUE file (armv7 Alpine container)
@@ -61,6 +82,24 @@ jobs:
         env:
           TEST_SH: dash
         run: dash tests/test-update-card.sh
+
+  # uboot/fetch-uboot.sh fetches the pinned commit of the U-Boot fork from
+  # GitHub (a network test). The commit of uboot/UBOOT_REV must be on a
+  # branch of the fork, or the fetch fails here.
+  fetch-uboot:
+    name: uboot/fetch-uboot.sh (the pinned U-Boot commit)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch the commit of uboot/UBOOT_REV
+        run: sh uboot/fetch-uboot.sh "$RUNNER_TEMP/u-boot"
+      - name: the tree is at the pinned commit, and a second run does nothing
+        run: |
+          set -eu
+          want=$(sed -n 's/^commit=//p' uboot/UBOOT_REV)
+          [ "$(git -C "$RUNNER_TEMP/u-boot" rev-parse HEAD)" = "$want" ]
+          sh uboot/fetch-uboot.sh "$RUNNER_TEMP/u-boot" | grep -q "is at $want"
+          test -f "$RUNNER_TEMP/u-boot/Makefile"
 
   # tests/qemu-image.sh starts a full card image in QEMU. It needs a card
   # image (a stock card dump) and a QEMU kernel, so CI does not run it. Run
