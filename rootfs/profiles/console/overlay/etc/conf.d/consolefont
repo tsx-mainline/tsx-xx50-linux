@@ -1,0 +1,7 @@
+# /etc/conf.d/consolefont (xx50, profile console): the font of the text console.
+# The stock OpenRC service consolefont loads it with setfont. The Terminus bold
+# font gives 80x25 cells or more on the 800x480 screen (10x18 cells) of the
+# TSS-752. The value TSX_CONSOLE_FONT of board.sh names the font of the board
+# (ter-132b, 16x32 cells, on the 1280x800 screen of the TSW-1050). mkrootfs.sh
+# writes it here, and the service tsx-console writes it again at boot.
+consolefont="/usr/share/consolefonts/ter-118b.psf.gz"

@@ -1,0 +1,31 @@
+# Profile "tessera": console plus Tessera as the panel app, with the setup page
+# and the Home Assistant device (ESPHome API). Tessera owns the screen, so this
+# profile has no getty on tty1 (profiles/tessera has no inittab of its own: the
+# image uses rootfs/overlay/etc/inittab). Format: see console.list.
+
+# --- Alpine packages: the tools of a panel with a panel app, and the libraries
+# of the panel app (DRM/KMS, the camera view, the C++ runtime)
+pkg openssh-client-default
+pkg dosfstools
+pkg evtest
+pkg ethtool
+pkg libgpiod
+pkg htop
+pkg libdrm
+pkg libjpeg-turbo
+pkg libstdc++
+
+# --- packages of tsx-aports
+pkg tsx-setup
+pkg tsx-panel-app
+pkg tsx-xx50-panel-app
+
+# --- services
+svc default tsx-cpufreq
+svc default tsx-panelctl
+svc default tsx-panel-app
+svc default tsx-setup-helper
+svc default tsx-setupd
+
+user tsx-setup
+user tsx-panel-app

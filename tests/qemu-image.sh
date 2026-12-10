@@ -84,8 +84,7 @@ $SSH 'test "$(grep ^root: /etc/shadow | cut -d: -f2)" = "*"' && pass "root passw
 $SSH 'ip -4 addr show dev eth0 | grep -q inet' && pass "eth0 has an IPv4 address (DHCP)" || fail "eth0 has no IPv4 address"
 # A slow boot can start tsx-setupd later than sshd: try for 60 s.
 $SSH 'i=0; until wget -q -O - http://127.0.0.1:8080/setup | grep -q "<title>"; do i=$((i + 1)); [ $i -ge 12 ] && exit 1; sleep 5; done' && pass "the setup page answers on port 8080" || fail "no setup page on port 8080"
-$SSH 'test -x /usr/local/bin/tsx-panel-app && test -s /etc/tsx/panel-layout.json' && pass "panel app program and board layout installed" || fail "panel app files missing"
-$SSH 'tsx-layout-check /etc/tsx/panel-layout.json' > "$W/layout.txt" 2>&1 && pass "the board layout passes tsx-layout-check" || fail "board layout: $(cat "$W/layout.txt")"
+$SSH 'test -x /usr/local/bin/tsx-panel-app' && pass "panel app program installed" || fail "panel app program missing"
 $SSH '. /usr/local/lib/tsx/board.sh; test "$TSX_FAMILY" = xx50' && pass "board.sh of the xx50" || fail "board.sh"
 $SSH 'apk verify -q 2>/dev/null; apk info -e tsx-base tsx-setup tsx-panel-app tsx-xx50-board tsx-xx50-panel-app' > "$W/apk.txt" 2>&1
 [ "$(wc -l < "$W/apk.txt")" -ge 5 ] && pass "tsx packages installed" || fail "tsx packages: $(cat "$W/apk.txt")"

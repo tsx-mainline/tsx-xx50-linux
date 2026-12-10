@@ -34,6 +34,10 @@ ethtool
 libgpiod
 alsa-utils
 htop
-# The panel app (tsx_drm display): libdrm and the C++ runtime.
+# The font of the text console (the profile console).
+font-terminus
+# The panel app (Tessera, tsx_drm display, the camera view): libdrm,
+# libjpeg-turbo and the C++ runtime (the profile tessera).
 libdrm
+libjpeg-turbo
 libstdc++

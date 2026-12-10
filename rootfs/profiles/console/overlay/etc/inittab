@@ -1,0 +1,10 @@
+# /etc/inittab (xx50, profile console). OpenRC starts the services. The text
+# console of the LCD (tty1) has a login. /etc/issue (tsx-base) shows the model,
+# the address and the ssh state. The serial console is UART1 (ttymxc0).
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+tty1::respawn:/sbin/getty 38400 tty1
+ttymxc0::respawn:/sbin/getty -L 115200 ttymxc0 vt100
+::ctrlaltdel:/sbin/reboot
+::shutdown:/sbin/openrc shutdown

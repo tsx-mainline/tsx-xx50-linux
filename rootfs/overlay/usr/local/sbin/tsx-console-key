@@ -1,0 +1,38 @@
+#!/bin/sh
+# tsx-console-key: take an ssh public key for root from a file on the TSXLOG
+# partition. The profile console has no setup page. The partition is FAT, so
+# any PC can write the file.
+#
+#   file SSH-KEY.TXT on TSXLOG: one line, a public key (ssh-ed25519 ...)
+#
+# The script runs at each boot, before tsx-config apply. It reads the first
+# line that is a public key, and stores it as SSH_AUTHORIZED_KEY with
+# tsx-config. Then it renames the file to SSH-KEY.OK. A file with no public
+# key, or with a private key, is renamed to SSH-KEY.BAD and nothing else
+# happens. The script never fails.
+#
+# Env (tests): TSX_KEY_DIR (default /mnt/tsxlog), TSX_CONFIG (default
+# /usr/local/sbin/tsx-config).
+D=${TSX_KEY_DIR:-/mnt/tsxlog}
+CFG=${TSX_CONFIG:-/usr/local/sbin/tsx-config}
+F=$D/SSH-KEY.TXT
+[ -f "$F" ] || exit 0
+say() { echo "tsx-console-key: $*"; }
+if grep -q 'PRIVATE KEY' "$F" 2>/dev/null; then
+	say "$F holds a private key. Not used. Use the public key."
+	mv "$F" "$D/SSH-KEY.BAD" 2>/dev/null
+	exit 0
+fi
+key=$(grep -E '^(ssh-[a-z0-9]+|ecdsa-sha2-[a-z0-9-]+) [A-Za-z0-9+/]+=*([[:space:]].*)?$' "$F" 2>/dev/null | head -n 1 | tr -d '\r')
+if [ -z "$key" ]; then
+	say "$F has no public key. Not used."
+	mv "$F" "$D/SSH-KEY.BAD" 2>/dev/null
+	exit 0
+fi
+if "$CFG" set SSH_AUTHORIZED_KEY "$key" >/dev/null 2>&1; then
+	say "the ssh key for root is stored"
+	mv "$F" "$D/SSH-KEY.OK" 2>/dev/null
+else
+	say "tsx-config refused the key. $F stays."
+fi
+exit 0

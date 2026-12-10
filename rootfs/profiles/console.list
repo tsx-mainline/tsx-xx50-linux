@@ -1,0 +1,72 @@
+# Base of every image profile (profile "console"): the minimum that the panel
+# needs to work. Alpine, DHCP, sshd, the hardware of the board (kernel modules,
+# GPU firmware, audio codec path, touch controller), the boot chain (U-Boot
+# counters, kernel slots, rescue entry), the automatic update, a way to give
+# root an ssh key, and a text login on the LCD. Nothing else of this project:
+# no panel app, no setup page, no Home Assistant, no panel control service.
+# The user installs the software that the panel runs. The profile "tessera"
+# adds to it.
+# Format: KIND NAME. See ../profile.sh. The packages own the files of the panel
+# software. A profile can also have files that no other profile has, in
+# profiles/NAME/overlay. image.list names the files that the image keeps (the
+# build copies them from there or from rootfs/overlay).
+#   step     build step of mkrootfs.sh (the profile has the step, or it has not)
+#   pkg      Alpine or tsx-aports package, from packages.txt or packages-tsx.txt
+#   svc      OpenRC service: svc RUNLEVEL NAME (boot or default)
+#   user     system user that mkrootfs.sh adds
+
+step gpu-firmware
+
+# --- Alpine packages
+pkg alpine-baselayout
+pkg alpine-release
+pkg alpine-keys
+pkg apk-tools
+pkg busybox
+pkg busybox-openrc
+pkg busybox-suid
+pkg busybox-binsh
+pkg openrc
+pkg musl-utils
+pkg eudev
+pkg eudev-openrc
+pkg kmod
+pkg e2fsprogs
+pkg util-linux-misc
+pkg tzdata
+pkg ca-certificates
+pkg logrotate
+pkg ifupdown-ng
+pkg chrony
+pkg openssh-server
+pkg openssh-sftp-server
+pkg curl
+pkg python3
+pkg i2c-tools
+pkg u-boot-tools
+pkg alsa-utils
+pkg font-terminus
+
+# --- packages of tsx-aports
+pkg tsx-keys
+pkg tsx-base
+pkg tsx-autoupdate
+pkg tsx-xx50-board
+
+# --- services
+svc boot tsx-setup
+svc boot tsx-hostname
+svc boot tsx-data
+svc boot tsx-console
+svc boot tsx-config
+svc boot consolefont
+svc default tsx-audio
+svc default tsx-touch
+svc default tsx-boot-ok
+svc default tsx-autoupdate
+svc default networking
+svc default chronyd
+svc default sshd
+svc default crond
+svc default watchdog
+svc default local

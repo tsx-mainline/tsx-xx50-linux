@@ -1,0 +1,35 @@
+#!/sbin/openrc-run
+# Profile console: the two things that a console panel needs of this project
+# beyond the board layer.
+# 1. An ssh key for root from the file SSH-KEY.TXT of the TSXLOG partition
+#    (/usr/local/sbin/tsx-console-key). It runs before tsx-config, which writes
+#    the key to /root/.ssh/authorized_keys.
+# 2. The console font of the board (TSX_CONSOLE_FONT of board.sh). The image
+#    build writes it to /etc/conf.d/consolefont. This service writes it again
+#    at boot, before consolefont, so one image serves both boards.
+# 3. Profile console only: the idle state for tsx-autoupdate. The automatic
+#    update installs only while the screen is idle (/run/tsx-idled.state says
+#    "blank"). Nobody watches the screen of a console panel, so the state is
+#    "blank" always. The time window of autoupdate.conf still applies. On the
+#    profile tessera the panel app writes the idle state.
+# The profile tessera holds the profile console, so this service also starts
+# there. Items 1 and 2 apply to both profiles.
+description="Ssh key file of TSXLOG, console font, idle state of the console profile"
+depend() {
+	need localmount
+	after tsx-data
+	before tsx-config tsx-autoupdate consolefont
+}
+start() {
+	ebegin "Console profile"
+	if [ "$(cat "${TSX_PROFILE_FILE:-/etc/tsx/profile}" 2>/dev/null)" = console ]; then
+		echo blank > /run/tsx-idled.state
+	fi
+	cf=${TSX_CONSOLEFONT_CONF:-/etc/conf.d/consolefont}
+	if [ -f "$cf" ]; then
+		. "${TSX_BOARD_CONF:-/usr/local/lib/tsx/board.sh}"
+		sed -i "s|^consolefont=.*|consolefont=\"/usr/share/consolefonts/$TSX_CONSOLE_FONT.psf.gz\"|" "$cf"
+	fi
+	/usr/local/sbin/tsx-console-key
+	eend 0
+}

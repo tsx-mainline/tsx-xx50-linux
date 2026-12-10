@@ -1,0 +1,13 @@
+# Files that the image build itself owns (etc/conf.d/consolefont replaces the
+# file of the openrc package). The packages own every other file of
+# the panel. profile.sh stage copies only these files. A file here that the
+# profile does not have (the flag boot-verbose of the tessera profile, for
+# example) is not copied.
+# Format: image PATH, relative to the root of the image. The build takes the
+# file from profiles/NAME/overlay when the profile has its own copy, else from
+# rootfs/overlay.
+image etc/fstab
+image etc/inittab
+image etc/tsx/profile
+image etc/tsx/boot-verbose
+image etc/conf.d/consolefont

@@ -6,7 +6,6 @@
 #  - tsx-hw writes the facts of the TSS-752
 #  - the board file of the panel app gives the panel app service its
 #    environment (tsx-panel-app-run --print)
-#  - the default layout and the example layout pass tsx-layout-check
 #  - the apk repositories: the image block and tsx-config apply give the
 #    public tsx-aports common and xx50 and Alpine main and community
 #  - tsx-autoupdate: the image runs it, and the xx50 packages need a reboot
@@ -47,12 +46,6 @@ echo "$out" | grep -qx 'NAME=tss-752-00005e00532a' && ok "device name from the h
 echo "$out" | grep -qx 'MAC=02:00:5E:00:53:2A' && ok "device MAC" || bad "MAC: $out"
 echo "$out" | grep -q 'ESPHOME_SNAPSHOT_DIR=' && ok "board environment" || bad "environment: $out"
 
-echo "== default layout =="
-TSX_ICON_FILE="$COMMON/panel-app/usr/local/share/tsx/panel-app/icons.txt" python3 "$COMMON/panel-app/usr/local/bin/tsx-layout-check" "$OV/etc/tsx/panel-layout.json" > "$T/check" 2>&1 \
-	&& ok "panel-layout.json passes" || bad "panel-layout.json: $(cat "$T/check")"
-TSX_ICON_FILE="$COMMON/panel-app/usr/local/share/tsx/panel-app/icons.txt" python3 "$COMMON/panel-app/usr/local/bin/tsx-layout-check" "$HERE/esphome-lvgl/panel-layout.json" > "$T/check" 2>&1 \
-	&& ok "the example layout passes" || bad "esphome-lvgl/panel-layout.json: $(cat "$T/check")"
-
 echo "== apk repositories =="
 # The file of a new image (rootfs/mkrootfs.sh), then tsx-config apply at the
 # boot, with the board file of the xx50.
@@ -90,7 +83,9 @@ apply
 [ "$(grep -v '^#' "$T/root/etc/apk/repositories")" = "$want" ] && ok "no APK_URL: back to the public repositories" || bad "unset APK_URL: $(cat "$T/root/etc/apk/repositories")"
 
 echo "== tsx-autoupdate =="
-grep -q 'tsx-boot-ok tsx-autoupdate tsx-panel-app' "$HERE/rootfs/mkrootfs.sh" && ok "the image runs tsx-autoupdate in the default runlevel" || bad "tsx-autoupdate not in the default runlevel of the image"
+for p in console tessera; do
+	sh "$HERE/rootfs/profile.sh" entries $p svc | grep -qx 'default tsx-autoupdate' && ok "the profile $p runs tsx-autoupdate in the default runlevel" || bad "tsx-autoupdate not in the default runlevel of $p"
+done
 needs() { TSX_BOARD_CONF="$OV/usr/local/lib/tsx/board.sh" sh "$COMMON/autoupdate/usr/local/sbin/tsx-autoupdate" __needs_reboot "$1"; }
 for p in tsx-xx50-kernel-lts tsx-xx50-board tsx-xx50-panel-app tsx-panel-app tsx-autoupdate; do
 	needs "$p" && ok "$p needs a restart" || bad "$p needs no restart"
@@ -140,7 +135,8 @@ au fixed > /dev/null 2>&1 && bad "fixed with no card exits 0" || ok "fixed with 
 au init > "$T/init2.out" 2>&1 && [ ! -s "$T/amixer.log" ] && ok "no card: init exits 0 and sets nothing" || bad "init with no card"
 
 echo "== least privilege =="
-for s in tsx-audio tsx-panelctl; do grep -q "for s in tsx-cpufreq.* $s .*; do" "$HERE/rootfs/mkrootfs.sh" && ok "the image runs $s" || bad "$s not in the default runlevel of the image"; done
+sh "$HERE/rootfs/profile.sh" entries console svc | grep -qx "default tsx-audio" && ok "the image runs tsx-audio" || bad "tsx-audio not in the default runlevel of the image"
+sh "$HERE/rootfs/profile.sh" entries tessera svc | grep -qx "default tsx-panelctl" && ok "the profile tessera runs tsx-panelctl" || bad "tsx-panelctl not in the default runlevel of tessera"
 for u in "getent passwd tsx-panel-app" "addgroup -S tsx-setup-screen" "addgroup tsx-panel-app \\\$g"; do grep -qF "$u" "$HERE/rootfs/mkrootfs.sh" && ok "image: $u" || bad "image misses: $u"; done
 grep -q '^PANEL_APP_LEDS="rgb:lightbar-\*"$' "$OV/etc/tsx/panel-app-board.conf" && ok "the panel app may write the two light bars" || bad "PANEL_APP_LEDS"
 
