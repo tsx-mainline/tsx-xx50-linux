@@ -1,4 +1,4 @@
 # The kernel of the xx50 image: a commit of github.com/tsx-mainline/linux.
 branch=tsx-xx50-lts
 base=v6.18.54
-commit=7408a8c0db2872a6a2072d06a26b44b3da2ec68c
+commit=444eacdf39e28d3b18f2b529346e06ced11767e3

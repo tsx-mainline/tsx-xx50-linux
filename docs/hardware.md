@@ -374,7 +374,7 @@ TSW-1052 is expected to be the same board. Nobody has tested it.
 | Boot splash | Ramdisk `/init` and `tsx-splash` on `fb0`, 1280x800 | Tested |
 | Ethernet | FEC in RMII mode, SMSC LAN8720A at MDIO address 0, PHY reset GPIO7_6, PHY supply GPIO1_2 | Tested, 100 Mbit |
 | Display | 1280x800 LVDS panel on LDB channel 0 (SPWG, 24 bit), `imx-drm` | Tested |
-| Backlight | PWM2, `pwm-backlight`, with three enable GPIOs (GPIO1_13, GPIO2_12, GPIO7_10) | The screen is lit. The brightness steps are not checked. |
+| Backlight | PWM2, 20 kHz, normal polarity (not inverted as on the TSS-752), `pwm-backlight` (0 to 255), with three enable GPIOs (GPIO1_13, GPIO2_12, GPIO7_10). The LED driver dims for a moment after each lower level, see [tessera.md](tessera.md#backlight). | Tested |
 | Touch | EETI eGalax at I2C3 0x04, `egalax_ts`, interrupt GPIO3_4 level low, reset GPIO3_3 | Tested |
 | Touch keys | Five key zones right of the picture, `touch-overlay`, `KEY_F13` to `KEY_F17` | Tested |
 | EEPROM | M24M01 at I2C2 0x54, `at24`, read only. U-Boot reads the MAC address from it. | Tested |
@@ -435,6 +435,5 @@ waiting for CH0 ready" when a getty runs on `ttymxc0`.
 ### Parts that are not checked
 
 - The PMIC, the CPU frequency table and the watchdog (table above).
-- The brightness steps of the backlight.
 - A `mic_sel_3v3` GPIO of the vendor board path may select a microphone.
   Its use is not known.
