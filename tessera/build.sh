@@ -14,12 +14,13 @@
 #            gives it the names, the MAC and the API key at start.
 # Env: ESPHOME_VENV     an ESPHome venv to use (default: work-dir/venv,
 #                       made when it is missing).
-#      ESPHOME_VERSION  the ESPHome release (default 2026.9.1).
+#      ESPHOME_VERSION  the ESPHome release (default 2026.11.1).
 #      PIO_VERSION      the PlatformIO release (default 6.1.19).
 #      TSX_COMMON       the tsx-linux-common checkout at COMMON_REF (default:
 #                       the folder tsx-linux-common next to this repo), for
 #                       the components tsx_runtime, tsx_drm, tsx_evdev and
-#                       tsx_leds and the patch host-mac.patch.
+#                       tsx_leds. The patch host-mac.patch is in
+#                       tessera/esphome-patches (it fits ESPHOME_VERSION).
 # Steps:
 #   1. Fetch Tessera at the pinned tag and check its commit.
 #   2. Copy it into the configuration folder and apply patches/*.patch.
@@ -43,10 +44,10 @@ WORK=$(mkdir -p "${1:-$PWD/out/tessera-$BOARD}" && cd "${1:-$PWD/out/tessera-$BO
 # The Tessera release to build. tessera/bump.sh changes the two lines below
 # (docs/tessera.md, "Version", has the firmware version of the release).
 TESSERA_URL=https://github.com/MaxGramser/homeassistant_espscreen.git
-TESSERA_TAG=screens-v0.4.89
-TESSERA_COMMIT=9f6ab3c68d420f454fb905466696063b1d789049
+TESSERA_TAG=screens-v0.4.123
+TESSERA_COMMIT=3ae067a27fa4fc932e00845476a20de43272199c
 
-VER=${ESPHOME_VERSION:-2026.9.1}
+VER=${ESPHOME_VERSION:-2026.11.1}
 PIO=${PIO_VERSION:-6.1.19}
 VENV=${ESPHOME_VENV:-$WORK/venv}
 # The build image: Alpine 3.24 armv7 with PlatformIO, libdrm-dev and
@@ -56,7 +57,7 @@ IMG=tsx-xx50-tessera:armv7-pio$PIO
 NAME=tsx-xx50-panel
 OUT=tsx-panel-app
 COMMON=${TSX_COMMON:-$HERE/../../tsx-linux-common}
-[ -f "$COMMON/panel-app/esphome/patches/host-mac.patch" ] || { echo "ERROR: no panel-app/esphome in $COMMON (set TSX_COMMON)" >&2; exit 1; }
+[ -d "$COMMON/panel-app/esphome/components/tsx_runtime" ] || { echo "ERROR: no panel-app/esphome in $COMMON (set TSX_COMMON)" >&2; exit 1; }
 t0=$(date +%s)
 
 echo "== Tessera $TESSERA_TAG"
@@ -102,9 +103,9 @@ rm -f "$CONF/secrets.yaml"
 echo "$BOARD" > "$WORK/board"
 
 echo "== generate the project for $NAME"
-TZ=UTC "$VENV/bin/esphome" compile --only-generate "$CONF/$BOARD-host.yaml"
+TZ=UTC "$VENV/bin/python" -I "$HERE/generate.py" "$CONF/$BOARD-host.yaml"
 PROJ=$CONF/.esphome/build/$NAME
-patch -s -d "$PROJ/src/esphome" -p1 < "$COMMON/panel-app/esphome/patches/host-mac.patch"
+patch -s -d "$PROJ/src/esphome" -p1 < "$HERE/esphome-patches/host-mac.patch"
 echo "   patch host-mac.patch"
 # The project folder becomes @PROJECT_DIR@ (compile.sh fills it in), the
 # configuration folder becomes relative (#line directives).

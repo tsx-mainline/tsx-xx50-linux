@@ -16,7 +16,8 @@
 //   LVGL draws, so no lock is necessary between LVGL and the streams.
 // - LVGL keeps out of the area of each stream that shows a picture: the same filter of the invalidated areas as on
 //   the P4 (keep_out), and the same events to the owner (tick).
-// A stream has no sound: the panel has no speaker for Tessera.
+// A stream has no sound: the panel has no speaker for Tessera. A picture that the app marks as a still starts the
+// loader on a tile, and the first picture that is not a still tells Event::LIVE.
 #include "live_view.h"
 #if defined(USE_LIVE_VIEW) && defined(SCREEN_PICTURES) && defined(USE_HOST)
 #include <atomic>
@@ -43,6 +44,11 @@
 namespace live_view {
 
 static const char *const TAG = "live";
+// What the engine of the P4 takes (picture_engine::limits()): the host build of picture_engine.h has no engine, so
+// the program has its own numbers.
+constexpr size_t MAX_PICTURE = 1024 * 1024;  // the picture of a full view
+constexpr size_t TILE_PICTURE = 384 * 1024;  // the picture of a tile
+constexpr int HOST_STREAMS = 4;              // streams at once, as on a P4
 constexpr size_t CHUNK = 16 * 1024;
 constexpr uint32_t WAIT_MS = 500;  // a read waits this long, so the thread sees a stop within it
 
@@ -54,8 +60,14 @@ static int turn_now() { return lvgl ? static_cast<int>(lvgl->get_rotation()) : 0
 bool available() {
   return lvgl != nullptr && display != nullptr && display->get_native_width() > 0 && display->get_native_height() > 0;
 }
+bool full_view() { return available(); }
 bool has_speaker() { return false; }
 void mute(Handle, bool) {}
+// The screen's own camera: the panel has none.
+void own_offer() {}
+bool own_offered() { return false; }
+bool own_wanted() { return false; }
+void own_frame(const uint8_t *, int, int, bool) {}
 // Pictures that a newer picture replaced before the main loop drew them, all streams since the start.
 static std::atomic<uint32_t> replaced_total{0};
 uint32_t misses() { return replaced_total.load(); }
@@ -80,7 +92,9 @@ struct Stream {
   Look look;
   std::vector<uint32_t> name;  // the stream's own copy of look.name
   int turn = 0, panel_w = 0, panel_h = 0;
-  std::atomic<bool> stopping{false}, done{false}, failed{false};
+  std::atomic<bool> stopping{false}, done{false}, failed{false}, live{false};
+  bool told_live = false;
+  size_t input_size = 0;
   // The main loop's own: LVGL keeps out of `spot` from the first picture on, until close().
   bool armed = false;
   Rect spot, spot_told;
@@ -247,6 +261,21 @@ struct Work {
   Frame frame;  // the next picture for the main loop
 };
 
+// Everything a live tile lays over its picture: the shade, then the corners and the name, one blend a pixel (the
+// P4 does it with live_view::Overlay; the host program has the time to blend each pixel of a small card).
+static void compose(uint16_t *px, int stride, int w, int h, const Look &look) {
+  if (!look.tile) return;
+  for (int y = 0; y < h; ++y) {
+    uint16_t *row = px + static_cast<size_t>(y) * stride;
+    const unsigned shade = look.fade ? fade_at(y, h) : 0;
+    for (int x = 0; x < w; ++x) {
+      if (shade) row[x] = blend(row[x], 0, shade);
+      const Cover c = marks_at(look, w, h, x, y);
+      if (c.alpha) row[x] = blend(row[x], c.color, c.alpha);
+    }
+  }
+}
+
 // Copies the block bx, by, bw x bh of `src` (sw pixels a row), scaled to ow x oh (nearest pixel), to ox, oy of `dst`.
 static void scale_block(const uint16_t *src, int sw, int bx, int by, int bw, int bh, uint16_t *dst, int dw, int ox,
                         int oy, int ow, int oh, std::vector<int> &xs) {
@@ -291,7 +320,7 @@ static int eighths_for(int bw, int bh, int ow, int oh) {
 }
 
 // One picture of `length` bytes in w.input: decoded, laid out and given to the main loop. False: the stream stops.
-static bool show(Stream &s, Work &w, size_t length, uint32_t got_us) {
+static bool show(Stream &s, Work &w, size_t length, uint32_t got_us, bool still) {
   jpeg_decompress_struct &c = w.jpeg;
   const uint32_t t0 = now_us();
   if (setjmp(w.error.jump)) {
@@ -309,12 +338,14 @@ static bool show(Stream &s, Work &w, size_t length, uint32_t got_us) {
   // Where it goes: a full view's picture as large as fits its room, a tile's cut or fitted into its card.
   int sixteenths = 0;
   Rect where;
-  Cut into;
+  picture_engine::Cut into;
   if (s.look.tile) {
-    into = cut(pw, ph, s.area.w, s.area.h, s.look.contain);
+    into = picture_engine::cut(pw, ph, s.area.w, s.area.h, s.look.contain);
     if (into.ok) where = s.area;
   } else {
-    where = fit(pw, ph, s.area, sixteenths);
+    const picture_engine::Fit f = picture_engine::fit(pw, ph, s.area.x, s.area.y, s.area.w, s.area.h);
+    sixteenths = f.scale;
+    where = Rect{f.x, f.y, f.w, f.h};
     into.in_w = pw, into.in_h = ph, into.out_w = where.w, into.out_h = where.h;
   }
   if (where.empty()) {
@@ -348,6 +379,8 @@ static bool show(Stream &s, Work &w, size_t length, uint32_t got_us) {
     scale_block(w.decoded.data(), dw, bx, by, bw, bh, w.laid.data(), lw, into.out_x, into.out_y, into.out_w, into.out_h,
                 w.xs);
     compose(w.laid.data(), lw, lw, lh, s.look);
+    int lx = 0, ly = 0;
+    if (still && loader_spot(s.look, lw, lh, lx, ly)) draw_loader(w.laid.data(), lw, lx, ly, s.look, esphome::millis());
   } else {
     scale_block(w.decoded.data(), dw, bx, by, bw, bh, w.laid.data(), lw, 0, 0, lw, lh, w.xs);
   }
@@ -372,6 +405,7 @@ static bool show(Stream &s, Work &w, size_t length, uint32_t got_us) {
     s.first_eighths = eighths;
   }
   s.decoded++;
+  if (!still) s.live.store(true, std::memory_order_release);
   {
     std::lock_guard<std::mutex> hold(s.lock);
     if (s.has_ready) {
@@ -386,8 +420,8 @@ static bool show(Stream &s, Work &w, size_t length, uint32_t got_us) {
 }
 
 static void stream(Stream &s) {
-  const auto address = picture_fetch::split(s.url);
-  const int fd = address.ok ? picture_fetch::connect_to(address, WAIT_MS) : -1;
+  const auto address = http_get::split(s.url);
+  const int fd = address.ok ? http_get::connect_to(address, WAIT_MS) : -1;
   if (fd < 0) {
     ESP_LOGW(TAG, "no connection to %s:%u", address.host.c_str(), address.port);
     s.failed = true;
@@ -395,7 +429,7 @@ static void stream(Stream &s) {
   }
   s.connected_ms = esphome::millis() - s.started_at;
   // HTTP/1.0: the add-on answers without chunks, and ends the stream when it closes the connection.
-  if (!picture_fetch::send_all(fd, "GET " + address.path + " HTTP/1.0\r\nHost: " + address.host + "\r\n\r\n")) {
+  if (!http_get::send_all(fd, "GET " + address.path + " HTTP/1.0\r\nHost: " + address.host + "\r\n\r\n")) {
     ::close(fd);
     s.failed = true;
     return;
@@ -405,9 +439,9 @@ static void stream(Stream &s) {
   w->error.mgr.error_exit = jpeg_fail;
   w->error.mgr.emit_message = jpeg_quiet;
   jpeg_create_decompress(&w->jpeg);
-  w->input.resize(s.look.tile ? TILE_PICTURE : MAX_PICTURE);
+  w->input.resize(s.input_size);
   std::vector<uint8_t> chunk(CHUNK);
-  Reader reader;
+  Reader reader(s.input_size);
   uint32_t heard = esphome::millis();
   while (!s.stopping) {
     const ssize_t n = recv(fd, chunk.data(), chunk.size(), 0);
@@ -433,7 +467,7 @@ static void stream(Stream &s) {
           return w->input.data();
         },
         [&](size_t length, bool audio) {
-          if (!audio && go_on && !s.stopping) go_on = show(s, *w, length, now_us());
+          if (!audio && go_on && !s.stopping) go_on = show(s, *w, length, now_us(), reader.still());
         });
     if (!ok) {
       ESP_LOGW(TAG, "not a stream of pictures (answer %d)", reader.status());
@@ -457,8 +491,18 @@ static void *thread_main(void *arg) {
   return nullptr;
 }
 
-Handle open(const std::string &url, const Rect &area, const Look &look, bool) {
-  if (!available() || area.empty()) return -1;
+bool ending() { return census(streams).ending > 0; }
+bool room_for_another() { return room_for(census(streams), HOST_STREAMS); }
+bool beside() { return live_view::beside(HOST_STREAMS); }
+size_t held_bytes() {
+  size_t held = 0;
+  for (auto *s : streams)
+    if (s && !s->stopping) held += s->input_size + static_cast<size_t>(std::max(0, s->area.w)) * std::max(0, s->area.h) * 2;
+  return held;
+}
+
+Handle open(const std::string &url, const Rect &area, const Look &look, bool, audio_owner::Role) {
+  if (!available() || area.empty() || !room_for_another()) return -1;
   int slot = -1;
   for (int i = 0; i < MAX_STREAMS && slot < 0; ++i)
     if (!streams[i]) slot = i;
@@ -468,6 +512,7 @@ Handle open(const std::string &url, const Rect &area, const Look &look, bool) {
   s->area = area;
   s->look = look;
   s->look.name = nullptr;
+  s->input_size = look.tile ? TILE_PICTURE : MAX_PICTURE;
   s->turn = turn_now();
   s->panel_w = display->get_native_width();
   s->panel_h = display->get_native_height();
@@ -573,6 +618,10 @@ void tick(const std::function<void(Handle, Event)> &tell) {
                (unsigned) s->first_bytes_ms.load(), (unsigned) s->first_w.load(), (unsigned) s->first_h.load(),
                (unsigned) s->first_size.load(), (unsigned) s->first_eighths.load());
       tell(slot, Event::FIRST);
+    }
+    if (s->told_first && !s->told_live && s->live.load(std::memory_order_acquire)) {
+      s->told_live = true;
+      tell(slot, Event::LIVE);
     }
   }
 }

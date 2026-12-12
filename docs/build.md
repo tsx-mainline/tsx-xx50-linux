@@ -126,6 +126,9 @@ See [tessera.md](tessera.md).
 The build has three parts:
 
 1. ESPHome (in a Python venv on the host) writes the C++ project.
+   ESPHome 2026.11 builds a host program with its own ninja generator and
+   writes no `platformio.ini`. `tessera/generate.py` asks it for the
+   PlatformIO files, so `compile.sh` and the package build stay as they are.
 2. The script changes the paths of the host in the project to relative
    paths, or to the placeholder `@PROJECT_DIR@`.
 3. `tessera/compile.sh` compiles the project with PlatformIO in an

@@ -167,16 +167,16 @@ script:
           if (key < 0 || key >= tsx_tessera::K_COUNT) return;
           auto &k = tsx_tessera::keys[key];
           const uint32_t now = millis();
-          id(last_touch_ms) = now;
-          id(last_use_ms) = now;
+          auto &standby = screen_standby::the();
           if (down) {
             k.pressed_at = now == 0 ? 1 : now;
             k.long_sent = false;
-            k.woke = id(display_dimmed);
-            if (k.woke) id(wake_display).execute();
-            else id(tsx_key_hold).execute(key, (int) k.pressed_at);
+            // act() wakes a dark screen (the wake of a key of the board) and says no, or counts the press as use.
+            k.woke = !standby.act(now);
+            if (!k.woke) id(tsx_key_hold).execute(key, (int) k.pressed_at);
             return;
           }
+          standby.touch(now);
           const bool act = k.pressed_at != 0 && !k.woke && !k.long_sent;
           k.pressed_at = 0;
           if (!act) return;
@@ -316,7 +316,7 @@ interval:
           }
           const auto &cfg = screen_settings::current;
           tsx_tessera::ScreenInfo s;
-          s.dimmed = id(display_dimmed);
+          s.dimmed = screen_standby::the().in_standby();
           s.dark = s.dimmed;
           s.brightness_pct = cfg.brightness;
           s.standby_pct = cfg.standby_brightness;

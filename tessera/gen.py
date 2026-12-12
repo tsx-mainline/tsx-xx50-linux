@@ -100,7 +100,7 @@ def main():
     # The live camera view of the host program (live_view_host.cpp). patches/0001-live-view-host.patch keeps the P4
     # code of live_view.cpp out of a host build and turns this file on.
     smart = tree / 'components' / 'smart_display'
-    if 'defined(USE_ESP32)' not in (smart / 'live_view.cpp').read_text():
+    if '#ifdef USE_ESP32' not in (smart / 'live_view.cpp').read_text():
         raise SystemExit('gen.py: components/smart_display/live_view.cpp has no patches/0001-live-view-host.patch')
     shutil.copyfile(HERE / 'live_view_host.cpp', smart / 'live_view_host.cpp')
     out = conf / 'host'

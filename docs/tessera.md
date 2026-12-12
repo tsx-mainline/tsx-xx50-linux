@@ -48,7 +48,9 @@ The release is on the page of this repository.
 | `tessera/mksource.sh` | Packs the generated project and the source as the source archive of the package. |
 | `tessera/compile.sh` | Compiles a generated project with PlatformIO. The package build uses it. |
 | `tessera/gen.py` | Writes the ESPHome configuration of one board from the Tessera tree. |
+| `tessera/generate.py` | Writes the C++ project of that configuration, with `platformio.ini` (see "Build"). |
 | `tessera/bump.sh` | Moves `build.sh` to another Tessera tag (see "Version"). |
+| `tessera/esphome-patches/` | Patches to the ESPHome core of the generated project. `host-mac.patch` reads the MAC from the environment. |
 | `tessera/boards/tss752.yaml`, `tessera/boards/tsw1050.yaml` | The Tessera board files: the glass, the grid, the limits and the light bars of one board. |
 | `tessera/tsx-hw.yaml` | The display, the touchscreen, the backlight, the keys, the light bars and the link to the other services of the panel. |
 | `tessera/tsx_tessera.h` | The helpers of `tsx-hw.yaml`: the backlight write, the memory figures, the state files and the control folder. |
@@ -80,7 +82,7 @@ panel. The service `tsx-panel-app` gives the values at each start (see
 |---|---|---|
 | Device name | `TSX_PANEL_APP_NAME` | `tsx-xx50-panel` |
 | Friendly name | `TSX_PANEL_APP_FRIENDLY_NAME` | `xx50 panel` |
-| MAC | `TSX_PANEL_APP_MAC` (`host-mac.patch` of tsx-linux-common) | `02:00:00:00:00:00` |
+| MAC | `TSX_PANEL_APP_MAC` (`tessera/esphome-patches/host-mac.patch`) | `02:00:00:00:00:00` |
 | API key | the file `/run/tsx/esphome.key` (the component `tsx_runtime`) | none: the program makes a random key, and no client can connect |
 | API port | 6053 | 6053 |
 
@@ -224,20 +226,22 @@ again after 5 seconds.
 
 | Item | Value |
 |---|---|
-| Tessera tag | `screens-v0.4.89` |
-| Tessera commit | `9f6ab3c68d420f454fb905466696063b1d789049` |
-| Firmware version (`SCREEN_FIRMWARE_VERSION`) | 0.57.0 |
-| ESPHome | 2026.9.1 |
-| LVGL | 9.5.0 |
+| Tessera tag | `screens-v0.4.123` |
+| Tessera commit | `3ae067a27fa4fc932e00845476a20de43272199c` |
+| Firmware version (`SCREEN_FIRMWARE_VERSION`) | 0.77.0 |
+| ESPHome | 2026.11.1 |
+| LVGL | 9.6.0 |
 
-The Tessera add-on 0.4.89 expects the firmware 0.57.0.
+The Tessera add-on 0.4.123 expects the firmware 0.77.0 for the boards
+`waveshare7` (TSS-752) and `jc8012p4a1` (TSW-1050). Tessera builds a screen
+with the ESPHome of its add-on only (2026.11), so `ESPHOME_VERSION` moves
+with the tag.
 
 To move to another tag, run `tessera/bump.sh <tag>`. The script reads the
 commit of the tag from the Tessera repository, writes both values into
 `build.sh` and prints the old and the new values. `tessera/bump.sh --list`
 prints the highest `screens-v*` tag. Then build both boards, run the tests
-and update this table. Make sure that the firmware version agrees with the
-add-on.
+and update this table.
 
 ## Build
 
@@ -286,10 +290,14 @@ The program uses these parts of the panel:
 
 ## Live camera view
 
-The Tessera firmware has a live camera view only for the ESP32-P4 boards.
+The Tessera firmware has a live camera view only for the ESP32-P4 and
+ESP32-S3 boards.
 The program has its own live view in `tessera/live_view_host.cpp`. The
 patch `patches/0001-live-view-host.patch` keeps the P4 code out of the
-host build, turns on the live view and links libjpeg-turbo.
+host build, turns on the live view and links libjpeg-turbo. The program
+streams up to 4 pictures at once. A tile shows the loader of Tessera while
+the app sends only still pictures. The program has no sound and no camera of
+its own.
 
 In its hello, the program tells the add-on that it has the feature `live`.
 Then the editor offers the pace "Live" for the camera tiles of this screen.
