@@ -48,6 +48,7 @@ The release is on the page of this repository.
 | `tessera/mksource.sh` | Packs the generated project and the source as the source archive of the package. |
 | `tessera/compile.sh` | Compiles a generated project with PlatformIO. The package build uses it. |
 | `tessera/gen.py` | Writes the ESPHome configuration of one board from the Tessera tree. |
+| `tessera/bump.sh` | Moves `build.sh` to another Tessera tag (see "Version"). |
 | `tessera/boards/tss752.yaml`, `tessera/boards/tsw1050.yaml` | The Tessera board files: the glass, the grid, the limits and the light bars of one board. |
 | `tessera/tsx-hw.yaml` | The display, the touchscreen, the backlight, the keys, the light bars and the link to the other services of the panel. |
 | `tessera/tsx_tessera.h` | The helpers of `tsx-hw.yaml`: the backlight write, the memory figures, the state files and the control folder. |
@@ -229,9 +230,14 @@ again after 5 seconds.
 | ESPHome | 2026.9.1 |
 | LVGL | 9.5.0 |
 
-The Tessera add-on 0.4.89 expects the firmware 0.57.0. Change the tag and
-the commit together, and make sure that the firmware version agrees with
-the add-on.
+The Tessera add-on 0.4.89 expects the firmware 0.57.0.
+
+To move to another tag, run `tessera/bump.sh <tag>`. The script reads the
+commit of the tag from the Tessera repository, writes both values into
+`build.sh` and prints the old and the new values. `tessera/bump.sh --list`
+prints the highest `screens-v*` tag. Then build both boards, run the tests
+and update this table. Make sure that the firmware version agrees with the
+add-on.
 
 ## Build
 

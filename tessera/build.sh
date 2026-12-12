@@ -40,7 +40,8 @@ BOARD=${BOARD:-tss752}
 [ -f "$HERE/boards/$BOARD.yaml" ] || { echo "ERROR: no tessera/boards/$BOARD.yaml (BOARD is tss752 or tsw1050)" >&2; exit 1; }
 WORK=$(mkdir -p "${1:-$PWD/out/tessera-$BOARD}" && cd "${1:-$PWD/out/tessera-$BOARD}" && pwd)
 
-# Tessera release screens-v0.4.89 (add-on 0.4.89, firmware 0.57.0).
+# The Tessera release to build. tessera/bump.sh changes the two lines below
+# (docs/tessera.md, "Version", has the firmware version of the release).
 TESSERA_URL=https://github.com/MaxGramser/homeassistant_espscreen.git
 TESSERA_TAG=screens-v0.4.89
 TESSERA_COMMIT=9f6ab3c68d420f454fb905466696063b1d789049
