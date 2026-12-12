@@ -127,10 +127,59 @@ inline bool write_int(const std::string &path, int value) {
 // -1 before the first write. publish_state() puts it in the screen state.
 inline int last_backlight = -1;
 
+// The shortest time in ms between two lower backlight levels, so that a fade
+// down goes in fewer, larger steps. A higher level is written at once. 0:
+// every level is written. The board file sets it (BACKLIGHT_STEP_MS);
+// $TSX_BACKLIGHT_STEP_MS overrides it. The LED driver of the TSW-1050 dips
+// for a moment after each lower level, so a fade of many small steps
+// flickers there (docs/tessera.md, "Backlight").
+inline int backlight_step_ms(int board_ms) {
+  static const int ms = [board_ms] {
+    const char *env = getenv("TSX_BACKLIGHT_STEP_MS");
+    char *end = nullptr;
+    long v = env != nullptr && env[0] != '\0' ? strtol(env, &end, 10) : -1;
+    if (env != nullptr && env[0] != '\0' && (end == nullptr || *end != '\0' || v < 0 || v > 10000)) {
+      ESP_LOGW("tsx_tessera", "TSX_BACKLIGHT_STEP_MS=%s is not 0 to 10000, using %d", env, board_ms);
+      v = -1;
+    }
+    const int out = v >= 0 ? (int) v : board_ms;
+    ESP_LOGI("tsx_tessera", "backlight step: %d ms", out);
+    return out;
+  }();
+  return ms;
+}
+
+inline long long monotonic_ms() {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long) ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
+}
+
+// A lower level that waits for the step time (-1: none). flush_backlight()
+// writes it.
+inline int pending_backlight = -1;
+inline long long last_backlight_write_ms = 0;
+
+// Writes the raw level. False when the level cannot be written.
+inline bool write_backlight(int value) {
+  static bool failed = false;
+  const std::string &dir = backlight_dir();
+  if (!write_int(dir + "/brightness", value)) {
+    if (!failed)
+      ESP_LOGW("tsx_tessera", "cannot write %s/brightness: %s", dir.c_str(), strerror(errno));
+    failed = true;
+    return false;
+  }
+  failed = false;
+  last_backlight = value;
+  last_backlight_write_ms = monotonic_ms();
+  return true;
+}
+
 // level 0.0 to 1.0 (the output state, after the gamma of the light).
-inline void set_backlight(float level) {
+// board_step_ms: BACKLIGHT_STEP_MS of the board file.
+inline void set_backlight(float level, int board_step_ms = 0) {
   static int max = 0;
-  static int &last = last_backlight;
   static bool failed = false;
   const std::string &dir = backlight_dir();
   if (dir.empty())
@@ -153,16 +202,29 @@ inline void set_backlight(float level) {
   int value = (int) lroundf(level * (float) max);
   if (level > 0.0f && value == 0)
     value = 1;
-  if (value == last)
-    return;
-  if (!write_int(dir + "/brightness", value)) {
-    if (!failed)
-      ESP_LOGW("tsx_tessera", "cannot write %s/brightness: %s", dir.c_str(), strerror(errno));
-    failed = true;
+  const int step = backlight_step_ms(board_step_ms);
+  if (step > 0 && last_backlight >= 0 && value < last_backlight &&
+      monotonic_ms() - last_backlight_write_ms < step) {
+    pending_backlight = value;
     return;
   }
-  failed = false;
-  last = value;
+  pending_backlight = -1;
+  if (value == last_backlight)
+    return;
+  write_backlight(value);
+}
+
+// Writes a lower level that waited for the step time. The interval in
+// tsx-hw.yaml calls it.
+inline void flush_backlight(int board_step_ms = 0) {
+  if (pending_backlight < 0)
+    return;
+  if (monotonic_ms() - last_backlight_write_ms < backlight_step_ms(board_step_ms))
+    return;
+  const int value = pending_backlight;
+  pending_backlight = -1;
+  if (value != last_backlight)
+    write_backlight(value);
 }
 
 // The IPv4 address of the interface of the default route, or "" when there

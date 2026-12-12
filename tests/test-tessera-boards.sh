@@ -1,7 +1,8 @@
 #!/bin/sh
 # Host test of the board dependence of Tessera. It checks:
 #  - tessera/boards/tss752.yaml and tsw1050.yaml: the same substitution keys,
-#    the glass (800x480 and 1280x800), the light bars on the TSS-752 only
+#    the glass (800x480 and 1280x800), the light bars on the TSS-752 only,
+#    the backlight step (0 on the TSS-752, more than 0 on the TSW-1050)
 #  - tessera/tsx-hw.yaml is one file for both boards: the touch device is
 #    /dev/input/tsx-touch, the light bars are the links of tsx-hw, the light
 #    entities follow LIGHT_BARS_INTERNAL, no value of one board
@@ -30,6 +31,8 @@ keys() { sed -n 's/^  \([A-Z_0-9]*\): .*/\1/p' "$1" | sort -u; }
 [ "$(sub "$B/tsw1050.yaml" PANEL_W)x$(sub "$B/tsw1050.yaml" PANEL_H)" = 1280x800 ] && ok "tsw1050: 1280x800" || bad "tsw1050 glass"
 [ "$(sub "$B/tss752.yaml" LIGHT_BARS_INTERNAL)" = false ] && [ "$(sub "$B/tsw1050.yaml" LIGHT_BARS_INTERNAL)" = true ] \
 	&& ok "light bars: shown on the TSS-752, hidden on the TSW-1050" || bad "LIGHT_BARS_INTERNAL"
+s752=$(sub "$B/tss752.yaml" BACKLIGHT_STEP_MS) s1050=$(sub "$B/tsw1050.yaml" BACKLIGHT_STEP_MS)
+[ "$s752" = 0 ] && [ "${s1050:-0}" -gt 0 ] 2>/dev/null && ok "backlight step: 0 on the TSS-752, $s1050 ms on the TSW-1050" || bad "BACKLIGHT_STEP_MS: tss752 '$s752', tsw1050 '$s1050'"
 [ "$(sub "$B/tss752.yaml" DEVICE_NAME)" != "$(sub "$B/tsw1050.yaml" DEVICE_NAME)" ] && ok "the two boards have two device names" || bad "same DEVICE_NAME"
 for b in tss752 tsw1050; do
 	d=$(sub "$B/$b.yaml" DISPLAY_DPI)
@@ -41,6 +44,8 @@ H=$HERE/tessera/tsx-hw.yaml
 grep -q '^    device: /dev/input/tsx-touch$' "$H" && ! grep -q 'name: ft5x06' "$H" && ok "touch: /dev/input/tsx-touch" || bad "touch device"
 [ "$(grep -c '^    led: /run/tsx/leds/lightbar-\(left\|right\)$' "$H")" = 2 ] && ! grep -q 'led: rgb:' "$H" && ok "light bars: the links of tsx-hw" || bad "light bar paths"
 [ "$(grep -c '^    internal: \${LIGHT_BARS_INTERNAL}$' "$H")" = 2 ] && ok "both light entities follow LIGHT_BARS_INTERNAL" || bad "LIGHT_BARS_INTERNAL in tsx-hw.yaml"
+grep -q "tsx_tessera::set_backlight(state, \${BACKLIGHT_STEP_MS})" "$H" && grep -q "tsx_tessera::flush_backlight(\${BACKLIGHT_STEP_MS})" "$H" \
+	&& ok "the backlight output and its flush use BACKLIGHT_STEP_MS" || bad "BACKLIGHT_STEP_MS in tsx-hw.yaml"
 ! grep -q -e 'PANEL_W' -e '1280' -e '800x' "$H" && ok "no glass size in tsx-hw.yaml" || bad "tsx-hw.yaml names a glass size"
 
 echo "== gen.py =="

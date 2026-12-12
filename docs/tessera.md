@@ -144,6 +144,22 @@ and "long". A key does these things:
 - A press on a dark screen wakes the screen. It does no action and sends
   no event.
 
+## Backlight
+
+The program writes the backlight level to
+`/sys/class/backlight/<first>/brightness`. Tessera fades the light with
+many small steps, for example from full to the standby level in about 1.2
+seconds.
+
+The LED driver of the TSW-1050 dims the light for a moment after each lower
+level. A fade of many small steps thus flickers. On the TSW-1050, a lower
+level waits until 250 ms passed since the last write. A fade down then goes
+in a few larger steps. A higher level is written at once, so the screen
+wakes without a delay. The TSS-752 writes every level.
+
+The board file sets the time (`BACKLIGHT_STEP_MS`, 0 writes every level).
+The variable `TSX_BACKLIGHT_STEP_MS` (0 to 10000) overrides it, for a test.
+
 ## Page swipes
 
 Page swipes work only when the setting "Swipe between pages" is on. Tessera

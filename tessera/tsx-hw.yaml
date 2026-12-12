@@ -42,13 +42,15 @@ touchscreen:
 
 # features/backlight.yaml puts the light back_light on this output. The
 # level goes to /sys/class/backlight/<first>/brightness (or
-# $TSX_BACKLIGHT/brightness), scaled to max_brightness.
+# $TSX_BACKLIGHT/brightness), scaled to max_brightness. A lower level waits
+# until BACKLIGHT_STEP_MS (board file) passed since the last write; the
+# interval of 50 ms below writes the level that waits.
 output:
   - platform: template
     id: gpio_backlight_pwm
     type: float
     write_action:
-      - lambda: 'tsx_tessera::set_backlight(state);'
+      - lambda: 'tsx_tessera::set_backlight(state, ${BACKLIGHT_STEP_MS});'
 
 # The two light bars (leds-group-multicolor devices of the TLC59116 drivers,
 # see docs/hardware.md "Light bars"). They are off after each start. The key
@@ -259,6 +261,9 @@ sensor:
 #   screen.state). Wake and Sleep are the buttons of Tessera, the backlight
 #   is the setting "Normal brightness".
 interval:
+  - interval: 50ms
+    then:
+      - lambda: 'tsx_tessera::flush_backlight(${BACKLIGHT_STEP_MS});'
   - interval: 2s
     then:
       - lambda: |-

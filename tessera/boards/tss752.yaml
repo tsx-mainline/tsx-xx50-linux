@@ -49,3 +49,5 @@ substitutions:
   EDGE_SWIPE_BAND_PX: "64"
   # The TSS-752 has two light bars. Home Assistant shows them as lights.
   LIGHT_BARS_INTERNAL: "false"
+  # The TSS-752 fades without flicker: every backlight level is written.
+  BACKLIGHT_STEP_MS: "0"

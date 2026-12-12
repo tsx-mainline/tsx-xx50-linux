@@ -42,3 +42,8 @@ substitutions:
   # (the key "lights" and the control folder use them) and write to a
   # placeholder, but Home Assistant does not show them.
   LIGHT_BARS_INTERNAL: "true"
+  # The LED driver dips for a moment after each lower backlight level, so a
+  # fade of many small steps flickers. A fade down writes a lower level at
+  # most every 250 ms (TESTED on the TSW-1050). A higher level is written at
+  # once.
+  BACKLIGHT_STEP_MS: "250"
