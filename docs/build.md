@@ -197,10 +197,41 @@ default branch, so `armv7-retry.yml` has no effect before it is on `main`.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `tests.yml` | push, pull request | `ci/lint.sh`, the host tests with busybox sh (and `test-update-card.sh` with dash) |
-| `kernel.yml` | push, pull request | The kernel of `kernel/KERNEL_REV` for both boards (one uImage and one DTB for each board, checked for the right DTB), the ramdisk and the rescue system |
-| `panel-app.yml` | push, pull request | The panel app program (Tessera) and its source archive |
+| `tests.yml` | push, pull request, manual | `ci/lint.sh`, the host tests with busybox sh (and `test-update-card.sh` with dash) |
+| `kernel.yml` | push, pull request, manual | The kernel of `kernel/KERNEL_REV` for both boards (one uImage and one DTB for each board, checked for the right DTB), the ramdisk and the rescue system |
+| `panel-app.yml` | push, pull request, manual | The panel app program (Tessera) and its source archive |
+| `tessera-watch.yml` | every day, manual | A new Tessera tag (below) |
 | `release.yml` | tag `v*`, manual | The release assets (below) |
+
+### Tessera watch
+
+`tessera-watch.yml` runs once a day (05:23 UTC) from `main`. It reads the
+highest `screens-v*` tag of the Tessera repository with
+`tessera/bump.sh --check`. If that tag is newer than `TESSERA_TAG` in
+`tessera/build.sh`, the job makes the branch `tessera/<tag>` from `main`,
+runs `tessera/bump.sh <tag>`, commits, pushes and opens a pull request
+against `main`. It does nothing if the branch or a pull request for it
+exists, also a closed one.
+
+A push and a pull request made with `GITHUB_TOKEN` start no workflow. So the
+job starts `panel-app.yml` and `tests.yml` on the new branch with
+`gh workflow run` (`workflow_dispatch` is the one event that `GITHUB_TOKEN`
+may start). The pull request shows both runs. The kernel workflow does not
+build Tessera and does not run. The job has the permissions `contents: write`,
+`pull-requests: write` and `actions: write`.
+
+The pull request moves the pin only. A person reads the changes of Tessera,
+fixes the build if it fails, and updates `docs/tessera.md` ("Version"). The
+commit of the bot has no signature. The landing commit on `main` is made again
+and signed.
+
+Set this once for the repository: Settings, Actions, General, "Allow GitHub
+Actions to create and approve pull requests".
+
+To test the job, start it by hand (`gh workflow run tessera-watch.yml --ref
+<branch>`). The input `dry_run` is true by default. The job then prints what
+it would do and changes nothing. The test of the tag logic is
+`tests/test-tessera-bump.sh`.
 
 ## Release
 

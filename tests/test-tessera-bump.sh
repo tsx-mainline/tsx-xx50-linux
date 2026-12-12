@@ -2,7 +2,7 @@
 # Host test of tessera/bump.sh, the script that moves tessera/build.sh to
 # another Tessera tag. It uses a made-up upstream repository on disk. It checks:
 #  - the highest screens-v* tag, by version (0.4.123 comes after 0.4.89)
-#  - --list and --latest
+#  - --list, --latest and --check (the lines that the watcher reads)
 #  - an annotated tag: the commit that the tag points to, not the tag object
 #  - an unknown tag and a wrong name: an error, and build.sh stays as it was
 #  - the old and the new values on the output
@@ -40,10 +40,23 @@ VER=1
 EOT
 chmod 755 "$T/tessera/build.sh"
 B=$T/tessera/build.sh
+cp "$B" "$T/build.init"
 
 echo "== tag selection =="
 eq "$(sh "$T/tessera/bump.sh" --list)" screens-v0.4.123 "--list: the highest tag by version"
 eq "$(sh "$T/tessera/bump.sh" --latest | sed -n 's/^new: \([^ ]*\) .*/\1/p')" screens-v0.4.123 "--latest: moves to the highest tag"
+
+echo "== --check =="
+cp "$T/build.init" "$B"
+out=$(sh "$T/tessera/bump.sh" --check)
+eq "$(printf '%s\n' "$out" | tr '\n' ' ')" "current=screens-v0.4.9 latest=screens-v0.4.123 newer=true " "an older pin: newer=true"
+cp "$B" "$T/build.keep"
+cmp -s "$B" "$T/build.init" && ok "--check leaves build.sh as it is" || bad "build.sh changed"
+sh "$T/tessera/bump.sh" --latest >/dev/null
+eq "$(sh "$T/tessera/bump.sh" --check | sed -n 3p)" newer=false "the latest pin: newer=false"
+sed -i 's/^TESSERA_TAG=.*/TESSERA_TAG=screens-v0.4.200/' "$B"
+eq "$(sh "$T/tessera/bump.sh" --check | sed -n 3p)" newer=false "a pin above the latest tag: newer=false"
+sh "$T/tessera/bump.sh" --latest >/dev/null
 
 echo "== the values in build.sh =="
 eq "$(sed -n 's/^TESSERA_TAG=//p' "$B")" screens-v0.4.123 "TESSERA_TAG"

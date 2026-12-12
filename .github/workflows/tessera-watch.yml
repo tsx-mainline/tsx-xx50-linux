@@ -1,0 +1,141 @@
+# Watch the Tessera repository for a new screens-v* tag, once a day.
+#
+# The job reads the highest tag with tessera/bump.sh --check. If it is newer
+# than TESSERA_TAG in tessera/build.sh, the job makes the branch
+# tessera/<tag>, runs tessera/bump.sh on it, pushes it and opens a pull
+# request against main. It does nothing if that branch or a pull request for
+# it exists (open, merged or closed).
+#
+# A push and a pull request made with GITHUB_TOKEN start no other workflow.
+# So the job starts the panel-app and tests workflows itself with
+# workflow_dispatch (the one event that GITHUB_TOKEN may start). Both
+# workflows have that trigger. The runs belong to the head commit of the
+# branch, so the pull request shows them. The kernel workflow does not build
+# Tessera and does not run.
+#
+# The commit of the bot is not signed. The new pin is a request to look at the
+# new tag: before the merge, a person reads the changes of Tessera, builds both
+# boards and updates docs/tessera.md ("Version").
+#
+# This setting must exist once, outside this file: Settings > Actions >
+# General > "Allow GitHub Actions to create and approve pull requests".
+#
+# A schedule runs from the default branch only. A manual run (workflow_dispatch)
+# with dry_run prints what the job would do and changes nothing.
+name: tessera-watch
+on:
+  schedule:
+    # UTC, once a day
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Print what the job would do. Make no branch, no pull request and no run.'
+        type: boolean
+        default: true
+
+concurrency:
+  group: tessera-watch
+  cancel-in-progress: false
+
+# Only what the steps need: contents for the branch, pull-requests for the
+# pull request, actions for the two dispatches.
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # A schedule is never a dry run. A manual run is, unless it says false.
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: look for a newer Tessera tag
+        id: check
+        run: |
+          set -eu
+          sh tessera/bump.sh --check | tee -a "$GITHUB_OUTPUT"
+
+      - name: look for the branch and the pull request
+        id: exists
+        if: steps.check.outputs.newer == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.latest }}
+        run: |
+          set -eu
+          found=false
+          if git ls-remote --exit-code --heads origin "refs/heads/tessera/$TAG" >/dev/null 2>&1; then
+            echo "the branch tessera/$TAG exists"
+            found=true
+          fi
+          n=$(gh pr list --head "tessera/$TAG" --state all --json number --jq length)
+          if [ "$n" != 0 ]; then
+            echo "a pull request for tessera/$TAG exists"
+            found=true
+          fi
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+
+      - name: say what the job does
+        env:
+          CURRENT: ${{ steps.check.outputs.current }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          NEWER: ${{ steps.check.outputs.newer }}
+          FOUND: ${{ steps.exists.outputs.found }}
+        run: |
+          set -eu
+          if [ "$NEWER" != true ]; then
+            echo "Tessera $LATEST is not newer than the pin $CURRENT. Nothing to do."
+          elif [ "$FOUND" = true ]; then
+            echo "Tessera $LATEST is newer than $CURRENT, and its branch or pull request exists. Nothing to do."
+          elif [ "$DRY_RUN" = true ]; then
+            echo "Dry run. With dry_run false the job would:"
+            echo "  1. make the branch tessera/$LATEST from main and run tessera/bump.sh $LATEST"
+            echo "  2. commit and push it"
+            echo "  3. open a pull request against main"
+            echo "  4. start the workflows panel-app.yml and tests.yml on the branch"
+          else
+            echo "Tessera $LATEST is newer than $CURRENT. The job makes the pull request."
+          fi
+
+      - name: make the branch and the pull request
+        if: steps.check.outputs.newer == 'true' && steps.exists.outputs.found == 'false' && env.DRY_RUN != 'true'
+        env:
+          CURRENT: ${{ steps.check.outputs.current }}
+          TAG: ${{ steps.check.outputs.latest }}
+        run: |
+          set -eu
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --no-tags --depth 1 origin main
+          git checkout -b "tessera/$TAG" FETCH_HEAD
+          sh tessera/bump.sh "$TAG" | tee "$RUNNER_TEMP/bump.txt"
+          git commit -q -a -m "tessera: move to Tessera $TAG" \
+            -m "tessera/bump.sh changed the pin of tessera/build.sh. The pull request builds both boards. Nobody has read the changes of Tessera yet."
+          git push origin "tessera/$TAG"
+          {
+            echo "Tessera has the new tag \`$TAG\`. The pin of \`tessera/build.sh\` was \`$CURRENT\`."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/bump.txt"
+            echo '```'
+            echo
+            echo "This pull request only moves the pin. Before the merge:"
+            echo
+            echo "1. Read the changes of Tessera between the two tags (components, packages, tools/render/host.py)."
+            echo "2. Adapt tessera/gen.py, tessera/tsx-hw.yaml, tessera/tsx_tessera.h and tessera/patches if the build fails."
+            echo "3. Build both boards and check the firmware version in docs/tessera.md (\"Version\")."
+            echo
+            echo "The workflows panel-app and tests run on this branch. The kernel workflow does not run."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "tessera/$TAG" \
+            --title "tessera: move to Tessera $TAG" --body-file "$RUNNER_TEMP/body.md"
+          # GITHUB_TOKEN starts no workflow with a push or a pull request. A
+          # dispatch is allowed.
+          gh workflow run panel-app.yml --ref "tessera/$TAG"
+          gh workflow run tests.yml --ref "tessera/$TAG"

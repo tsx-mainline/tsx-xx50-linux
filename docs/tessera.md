@@ -243,6 +243,11 @@ commit of the tag from the Tessera repository, writes both values into
 prints the highest `screens-v*` tag. Then build both boards, run the tests
 and update this table.
 
+The workflow `tessera-watch.yml` does the first step every day. It opens a
+pull request with the new pin when Tessera has a newer tag
+([build.md](build.md), "Tessera watch"). The pull request does not read the
+changes of Tessera: a person does that before the merge.
+
 ## Build
 
 Requirements: the same as for the other builds ([build.md](build.md)),
