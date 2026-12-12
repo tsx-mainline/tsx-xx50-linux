@@ -46,13 +46,18 @@ on:
 #   SHA256SUMS
 #
 # Runners: the jobs that compile or run ARM code run on ubuntu-24.04-arm
-# (armv7 containers run natively there). The kernel is a cross build.
+# (armv7 containers run natively there). A host without AArch32 fails the
+# step "armv7 host check". Then armv7-retry.yml re-runs the job. The kernel is
+# a cross build.
 jobs:
   kernel:
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+      - name: armv7 host check
+        if: hashFiles('ci/armv7-runner.sh') != ''
+        run: sh ci/armv7-runner.sh
 
       - name: read COMMON_REF
         id: common
@@ -101,6 +106,9 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+      - name: armv7 host check
+        if: hashFiles('ci/armv7-runner.sh') != ''
+        run: sh ci/armv7-runner.sh
       - name: read COMMON_REF and the version
         id: v
         run: |
@@ -149,6 +157,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
+      - name: armv7 host check
+        if: hashFiles('ci/armv7-runner.sh') != ''
+        run: sh ci/armv7-runner.sh
 
       # The card parts need the packages of this release: tsx-xx50-board and
       # tsx-xx50-panel-app with the version of the tag.

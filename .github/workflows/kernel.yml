@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+      - name: armv7 host check
+        run: sh ci/armv7-runner.sh
 
       - name: read COMMON_REF
         id: common

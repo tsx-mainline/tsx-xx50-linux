@@ -155,6 +155,7 @@ MAC and the API key at start ([userland.md](userland.md), "Panel app").
 | `tests/test-rescue-tools.sh` | `tsx-boot-rescue`, `tsx-boot-mainline` and `tsx-restore-stock` with fakes and card image files | busybox, python3 |
 | `tests/test-card-tz.sh` | The time zone of a new card: `image/tz-select.sh` (the zone, `none`, the host default, the prompt), `image/data-tz.sh` (the file in the data partition, its modes, a card image file), the option `--tz` of `image/mkcard.sh` and the read of the file by `tsx-setup` | busybox, e2fsprogs, a tsx-linux-common checkout (`TSX_COMMON`) for the last check |
 | `tests/test-update-card.sh` | `image/update-card.sh` on small card image files | e2fsprogs for the grow checks |
+| `tests/test-armv7-retry.sh` | `ci/armv7-retry.sh`, the decision of the workflow `armv7-retry.yml`, on made-up job lists | jq |
 | `tests/test-tsw1050.sh` | Not in CI. A test of a boot path that is not part of a release. | python3, device-tree-compiler, e2fsprogs, docker |
 | `tests/test-profiles.sh` | The profile lists: every package in one list, the packages, services and users of each profile, the image files, `board-files.txt`, the use of the profile in `mkrootfs.sh` | busybox |
 | `tests/test-console.sh` | The console profile: the ssh key file of TSXLOG, the service `tsx-console`, the issue text for the login | busybox, gzip, a tsx-linux-common checkout (`TSX_COMMON`) |
@@ -179,6 +180,17 @@ check the panel app.
 ## CI
 
 The workflows run on the arm64 runner `ubuntu-24.04-arm`.
+
+Most hosts of this runner run armv7 containers natively. Some hosts (Neoverse-V3)
+have no AArch32 and fail with `exec format error`. The jobs that run armv7
+containers start with the step `armv7 host check` (`ci/armv7-runner.sh`). It
+logs the CPU and runs one armv7 Alpine container. On a host without AArch32 it
+fails within seconds with an error annotation. The workflow `armv7-retry.yml`
+then re-runs the failed jobs, but only when every failed job failed at that
+step. A run that failed for another reason is not re-run. The workflow re-runs
+a run up to 4 times (`ci/armv7-retry.sh`, test: `tests/test-armv7-retry.sh`).
+The repository uses no emulation. A `workflow_run` workflow works only from the
+default branch, so `armv7-retry.yml` has no effect before it is on `main`.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|

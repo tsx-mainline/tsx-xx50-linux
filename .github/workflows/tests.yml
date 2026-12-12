@@ -23,6 +23,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+      - name: armv7 host check
+        run: sh ci/armv7-runner.sh
       - name: read COMMON_REF
         id: common
         run: echo "ref=$(grep -v -e '^#' -e '^$' COMMON_REF)" >> "$GITHUB_OUTPUT"
@@ -72,6 +74,8 @@ jobs:
         run: sh tests/test-rescue-tools.sh
       - name: tests/test-init.sh - the ramdisk program, env, rescue archive, RESCUE file (armv7 Alpine container)
         run: sh tests/test-init.sh
+      - name: tests/test-armv7-retry.sh - the decision of the workflow armv7-retry.yml (made-up job lists)
+        run: sh tests/test-armv7-retry.sh
       - name: tests/test-card-tz.sh - the time zone of a new card (busybox sh)
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common

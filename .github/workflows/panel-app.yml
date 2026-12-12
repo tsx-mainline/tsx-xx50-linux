@@ -7,10 +7,14 @@ on:
 jobs:
   build:
     # ESPHome runs on the runner (arm64). The program compiles in an armv7
-    # Alpine container, which the arm64 runner runs natively.
+    # Alpine container, which the arm64 runner runs natively. A host without
+    # AArch32 fails the step "armv7 host check". Then armv7-retry.yml re-runs
+    # the job.
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+      - name: armv7 host check
+        run: sh ci/armv7-runner.sh
       - name: read COMMON_REF
         id: common
         run: echo "ref=$(grep -v -e '^#' -e '^$' COMMON_REF)" >> "$GITHUB_OUTPUT"
