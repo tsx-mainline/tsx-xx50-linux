@@ -14,6 +14,8 @@ pkg htop
 pkg libdrm
 pkg libjpeg-turbo
 pkg libstdc++
+# mDNS announcement of the API (PANEL_APP_MDNS of panel-app-board.conf)
+pkg avahi
 
 # --- packages of tsx-aports
 pkg tsx-setup
@@ -21,6 +23,8 @@ pkg tsx-panel-app
 pkg tsx-xx50-panel-app
 
 # --- services
+svc default dbus
+svc default avahi-daemon
 svc default tsx-cpufreq
 svc default tsx-panelctl
 svc default tsx-panel-app

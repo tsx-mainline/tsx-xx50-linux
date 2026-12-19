@@ -170,6 +170,7 @@ The services of the panel run with the least privilege that they need. [security
 | Service | User | Why |
 |---|---|---|
 | `tsx-panel-app` (profile tessera) | `tsx-panel-app` | The program draws the screen and talks to Home Assistant. It needs the display, the touch, the keys, the sound, the backlight, the light bars and the CPU frequency limits (groups and sysfs write access, see `PANEL_APP_LEDS` in `/etc/tsx/panel-app-board.conf`). Reboot, the setup window, the screen times in `panel.conf` and the layout install go through `tsx-panelctl`. |
+| `avahi-daemon` (profile tessera) | `avahi` | The announcement of the panel app API over mDNS (`docs/tessera.md`, "Home Assistant"). |
 | `tsx-sendspin` | `tsx-sendspin` | The player needs only the sound and avahi. |
 | `tsx-setupd` (profile tessera) | `tsx-setup` | The setup page. `tsx-setup-helper` does its root actions. |
 | `tsx-panelctl`, `tsx-setup-helper` | root | The two root helpers. Each takes only a fixed list of commands. |

@@ -363,6 +363,24 @@ Limits:
 3. Give the API key.
 4. Install the Tessera add-on, and let it manage the screen.
 
+The panel announces the API over mDNS (`_esphomelib._tcp`, port 6053).
+The host build of ESPHome has no mDNS of its own. So the service
+`tsx-panel-app` makes `avahi-daemon` announce it (the board file sets
+`PANEL_APP_MDNS=yes`, and the profile `tessera` has the package `avahi`).
+The `mac` record is the MAC of the panel app (the unique id of the device in
+Home Assistant). When the panel gets a new address from DHCP, Home Assistant
+finds the announcement, sees the MAC of an entry that it already has, and
+changes the host of that entry. The entry then needs no manual change. A
+new panel on the network also shows up in Home Assistant as a discovered
+device. See `docs/panel-app.md` of tsx-linux-common, "mDNS announcement",
+for the records and the limits.
+
+mDNS does not cross a router. The panel and Home Assistant must be on one
+network, or an mDNS reflector must connect the two networks. Without it,
+Home Assistant does not see the announcement, and a change of the address
+needs a manual change of the host in the entry. To check from a Linux host
+on the same network: `avahi-browse -rt _esphomelib._tcp`.
+
 The device name is the host name of the panel in lowercase, for example
 `tss-752-00005e00532a`. The service writes it at the first start to
 `/var/lib/tsx/panel-app.conf`. The action of the screen is

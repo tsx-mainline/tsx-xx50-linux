@@ -55,7 +55,7 @@ for f in packages.txt packages-tsx.txt; do
 	sh "$PS" packages tessera "$R/$f" > "$T/t.$f"
 	[ "$(sort "$T/all.$f")" = "$(sort "$T/t.$f")" ] && ok "$f: tessera installs every line" || bad "$f: tessera differs from the file"
 done
-want_default="tsx-cpufreq tsx-touch tsx-audio tsx-boot-ok tsx-autoupdate tsx-panel-app tsx-panelctl tsx-setup-helper tsx-setupd networking chronyd sshd crond watchdog local"
+want_default="dbus avahi-daemon tsx-cpufreq tsx-touch tsx-audio tsx-boot-ok tsx-autoupdate tsx-panel-app tsx-panelctl tsx-setup-helper tsx-setupd networking chronyd sshd crond watchdog local"
 eq "$(sh "$PS" entries tessera svc | awk '$1 == "default" { print $2 }' | sort | tr '\n' ' ')" "$(echo $want_default | tr ' ' '\n' | sort | tr '\n' ' ')" "tessera: the services of the default runlevel"
 eq "$(sh "$PS" entries tessera svc | awk '$1 == "boot" { print $2 }' | sort | tr '\n' ' ')" "consolefont tsx-config tsx-console tsx-data tsx-hostname tsx-setup " "tessera: the services of the boot runlevel"
 eq "$(sh "$PS" entries tessera user | sort | tr '\n' ' ')" "tsx-panel-app tsx-setup " "tessera: the users"

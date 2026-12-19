@@ -45,6 +45,20 @@ out=$(TSX_PANEL_APP_CONF="$COMMON/panel-app/etc/tsx/panel-app.conf" TSX_PANEL_AP
 echo "$out" | grep -qx 'NAME=tss-752-00005e00532a' && ok "device name from the host name" || bad "name: $out"
 echo "$out" | grep -qx 'MAC=02:00:5E:00:53:2A' && ok "device MAC" || bad "MAC: $out"
 echo "$out" | grep -q 'ESPHOME_SNAPSHOT_DIR=' && ok "board environment" || bad "environment: $out"
+# The mDNS announcement (tsx-linux-common, PANEL_APP_MDNS): this board turns it on.
+grep -qx 'PANEL_APP_MDNS=yes' "$OV/etc/tsx/panel-app-board.conf" && ok "the board turns the mDNS announcement on" || bad "PANEL_APP_MDNS"
+if grep -q 'mdns-add' "$COMMON/panel-app/usr/local/sbin/tsx-panel-app-run"; then
+	mkdir -p "$T/avahi"
+	TSX_PANEL_APP_CONF="$COMMON/panel-app/etc/tsx/panel-app.conf" TSX_PANEL_APP_BOARD_CONF="$OV/etc/tsx/panel-app-board.conf" \
+		TSX_PANEL_APP_STATE_CONF="$T/state.conf" TSX_SYS_NET="$T/net" TSX_HOSTNAME=TSS-752-00005E00532A TSX_AVAHI_SERVICES="$T/avahi" \
+		TSX_ESPHOME_KEY="$T/none.key" sh "$COMMON/panel-app/usr/local/sbin/tsx-panel-app-run" --mdns-add >/dev/null 2>&1
+	grep -q '<txt-record>mac=02005e00532a</txt-record>' "$T/avahi/tsx-panel-app.service" 2>/dev/null \
+		&& ok "the announcement has the MAC of the panel app" || bad "mDNS service file: $(cat "$T/avahi/tsx-panel-app.service" 2>&1)"
+else
+	echo "  (mDNS file not checked: this tsx-linux-common has no --mdns-add yet)"
+fi
+sh "$HERE/rootfs/profile.sh" entries tessera svc | grep -qx "default avahi-daemon" && ok "the profile tessera runs avahi-daemon" || bad "avahi-daemon not in the default runlevel of tessera"
+sh "$HERE/rootfs/profile.sh" entries tessera pkg | grep -qx "avahi" && ok "the profile tessera has the package avahi" || bad "package avahi missing in tessera"
 
 echo "== apk repositories =="
 # The file of a new image (rootfs/mkrootfs.sh), then tsx-config apply at the

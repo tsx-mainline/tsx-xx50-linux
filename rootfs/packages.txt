@@ -41,3 +41,5 @@ font-terminus
 libdrm
 libjpeg-turbo
 libstdc++
+# The announcement of the API over mDNS (the profile tessera).
+avahi
