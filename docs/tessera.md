@@ -375,6 +375,14 @@ new panel on the network also shows up in Home Assistant as a discovered
 device. See `docs/panel-app.md` of tsx-linux-common, "mDNS announcement",
 for the records and the limits.
 
+Home Assistant keeps a dead connection to the old address for about 90 s
+and ignores an announcement in that time. So the service announces again
+while the program has no Home Assistant connection: `crond` runs
+`tsx-panel-app-run --mdns-refresh` each minute (a line of the service in
+`/etc/crontabs/root`). The announcement repeats at 2, 4 and 8 minutes, then
+every 15 minutes. A panel is thus found again within a few minutes after an
+address change.
+
 mDNS does not cross a router. The panel and Home Assistant must be on one
 network, or an mDNS reflector must connect the two networks. Without it,
 Home Assistant does not see the announcement, and a change of the address
