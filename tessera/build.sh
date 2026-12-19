@@ -44,8 +44,8 @@ WORK=$(mkdir -p "${1:-$PWD/out/tessera-$BOARD}" && cd "${1:-$PWD/out/tessera-$BO
 # The Tessera release to build. tessera/bump.sh changes the two lines below
 # (docs/tessera.md, "Version", has the firmware version of the release).
 TESSERA_URL=https://github.com/MaxGramser/homeassistant_espscreen.git
-TESSERA_TAG=screens-v0.4.123
-TESSERA_COMMIT=3ae067a27fa4fc932e00845476a20de43272199c
+TESSERA_TAG=screens-v0.4.124
+TESSERA_COMMIT=f4f30b3d0f4e85e82401521c24e67c83370490bd
 
 VER=${ESPHOME_VERSION:-2026.11.1}
 PIO=${PIO_VERSION:-6.1.19}
