@@ -19,8 +19,9 @@
 #      TSX_COMMON       the tsx-linux-common checkout at COMMON_REF (default:
 #                       the folder tsx-linux-common next to this repo), for
 #                       the components tsx_runtime, tsx_drm, tsx_evdev and
-#                       tsx_leds. The patch host-mac.patch is in
-#                       tessera/esphome-patches (it fits ESPHOME_VERSION).
+#                       tsx_leds. The patches to the ESPHome core
+#                       (host-mac.patch, host-prefs-safe.patch) are in
+#                       tessera/esphome-patches (they fit ESPHOME_VERSION).
 # Steps:
 #   1. Fetch Tessera at the pinned tag and check its commit.
 #   2. Copy it into the configuration folder and apply patches/*.patch.
@@ -105,8 +106,10 @@ echo "$BOARD" > "$WORK/board"
 echo "== generate the project for $NAME"
 TZ=UTC "$VENV/bin/python" -I "$HERE/generate.py" "$CONF/$BOARD-host.yaml"
 PROJ=$CONF/.esphome/build/$NAME
-patch -s -d "$PROJ/src/esphome" -p1 < "$HERE/esphome-patches/host-mac.patch"
-echo "   patch host-mac.patch"
+for p in "$HERE"/esphome-patches/*.patch; do
+	patch -s -d "$PROJ/src/esphome" -p1 < "$p"
+	echo "   patch $(basename "$p")"
+done
 # The project folder becomes @PROJECT_DIR@ (compile.sh fills it in), the
 # configuration folder becomes relative (#line directives).
 grep -rlF "$PROJ" "$PROJ/platformio.ini" "$PROJ/src" | while IFS= read -r f; do sed -i "s|$PROJ|@PROJECT_DIR@|g" "$f"; done

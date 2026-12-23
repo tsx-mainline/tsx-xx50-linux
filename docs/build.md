@@ -128,8 +128,9 @@ The panel app is Tessera. `tessera/build.sh` gets Tessera at a pinned tag,
 writes the ESPHome configuration of one board (`BOARD`: `tss752` or
 `tsw1050`, a file of `tessera/boards/`) and compiles the program
 `out/tessera-<board>/tsx-panel-app`. The components `tsx_runtime`, `tsx_drm`,
-`tsx_evdev` and `tsx_leds` and the patch `host-mac.patch` are in
-`panel-app/esphome` of tsx-linux-common. `TSX_COMMON` names that checkout.
+`tsx_evdev` and `tsx_leds` are in `panel-app/esphome` of tsx-linux-common.
+`TSX_COMMON` names that checkout. The patches to the ESPHome core are in
+`tessera/esphome-patches` of this repo.
 `COMMON_REF` holds the tag of tsx-linux-common that CI and a release use.
 See [tessera.md](tessera.md).
 

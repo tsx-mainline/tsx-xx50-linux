@@ -50,7 +50,7 @@ The release is on the page of this repository.
 | `tessera/gen.py` | Writes the ESPHome configuration of one board from the Tessera tree. |
 | `tessera/generate.py` | Writes the C++ project of that configuration, with `platformio.ini` (see "Build"). |
 | `tessera/bump.sh` | Moves `build.sh` to another Tessera tag (see "Version"). |
-| `tessera/esphome-patches/` | Patches to the ESPHome core of the generated project. `host-mac.patch` reads the MAC from the environment. |
+| `tessera/esphome-patches/` | Patches to the ESPHome core of the generated project, applied in name order. `host-mac.patch` reads the MAC from the environment. `host-prefs-safe.patch` keeps the settings file safe from a power cut (see "Settings on the panel"). |
 | `tessera/boards/tss752.yaml`, `tessera/boards/tsw1050.yaml` | The Tessera board files: the glass, the grid, the limits and the light bars of one board. |
 | `tessera/tsx-hw.yaml` | The display, the touchscreen, the backlight, the keys, the light bars and the link to the other services of the panel. |
 | `tessera/tsx_tessera.h` | The helpers of `tsx-hw.yaml`: the backlight write, the memory figures, the state files and the control folder. |
@@ -162,6 +162,27 @@ wakes without a delay. The TSS-752 writes every level.
 
 The board file sets the time (`BACKLIGHT_STEP_MS`, 0 writes every level).
 The variable `TSX_BACKLIGHT_STEP_MS` (0 to 10000) overrides it, for a test.
+
+## Settings on the panel
+
+The program keeps the settings of the screen (dark mode, brightness,
+standby, swipes, rotation, the grid and the others) in
+`/var/lib/tsx/panel-app/app/<name>.prefs`. The settings come from the
+settings page of the screen or from the entities in Home Assistant.
+
+ESPHome writes this file about once a minute. Without a patch, ESPHome
+truncates the file and writes it again, also when no setting changed. A power
+cut at that time leaves the file empty, and the panel then starts with the
+default settings (for example light mode). `host-prefs-safe.patch` changes
+this:
+
+- When no setting changed, the program does not write the file.
+- A change goes to `<name>.prefs.tmp`. The program flushes it to the flash
+  (fsync) and renames it over the old file. After a power cut the file holds
+  the old settings or the new settings, never nothing.
+
+A change of a setting thus survives a power cut that comes 1 minute or more
+after the change.
 
 ## Page swipes
 

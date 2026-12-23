@@ -1,0 +1,112 @@
+host-prefs-safe.patch: the preferences file of the panel app survives a power cut.
+For the host component of ESPHome 2026.11.1. The board build applies it to
+src/esphome of the generated project with patch -p1.
+See docs/tessera.md, "Settings on the panel".
+
+ESPHome writes the preferences (the settings of the screen: dark mode,
+brightness, standby and the others) about once a minute. The original sync()
+truncated the file and wrote it again, also with no change. A power cut at
+that time left the file empty, and the panel started with its default
+settings. With this patch, sync() writes nothing when nothing changed. A
+change goes to a new file, which gets fsync and a rename over the old file.
+
+--- a/components/host/preferences.cpp
++++ b/components/host/preferences.cpp
+@@ -3,6 +3,9 @@
+ #include <filesystem>
+ #include <fstream>
+ #include <utility>
++#include <cerrno>
++#include <fcntl.h>
++#include <unistd.h>
+ #include "preferences.h"
+ #include "esphome/core/application.h"
+ #include "esphome/core/log.h"
+@@ -12,6 +15,34 @@
+ 
+ ESPHOME_LOG_TAG(TAG, "preferences");
+ 
++// TSX: the file as bytes (key, length, data for each record), and the bytes of
++// the last file this program read or wrote. A sync with no change writes
++// nothing, so the flash does not get a rewrite every minute.
++static std::string tsx_serialize(const std::map<uint32_t, std::vector<uint8_t>> &data) {
++  std::string out;
++  for (const auto &it : data) {
++    out.append(reinterpret_cast<const char *>(&it.first), sizeof(uint32_t));
++    out.push_back(static_cast<char>(static_cast<uint8_t>(it.second.size())));
++    out.append(reinterpret_cast<const char *>(it.second.data()), it.second.size());
++  }
++  return out;
++}
++static std::string tsx_written;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
++
++static bool tsx_write_all(int fd, const std::string &buf) {
++  size_t done = 0;
++  while (done < buf.size()) {
++    ssize_t n = ::write(fd, buf.data() + done, buf.size() - done);
++    if (n < 0) {
++      if (errno == EINTR)
++        continue;
++      return false;
++    }
++    done += static_cast<size_t>(n);
++  }
++  return true;
++}
++
+ void HostPreferences::setup_() {
+   if (this->setup_complete_)
+     return;
+@@ -53,6 +84,7 @@
+     }
+     fclose(fp);
+   }
++  tsx_written = tsx_serialize(this->data_);
+   this->setup_complete_ = true;
+ }
+ 
+@@ -62,19 +94,34 @@
+     ESP_LOGE(TAG, "Preferences filename not set, unable to save preferences");
+     return false;
+   }
+-  FILE *fp = fopen(this->filename_.c_str(), "wb");
+-  if (fp == nullptr) {
+-    ESP_LOGE(TAG, "Failed to open preferences file for writing: %s", this->filename_.c_str());
++  // TSX: write a new file and rename it over the old one, after fsync. A power
++  // cut keeps the old file or the new one. The original truncated the file
++  // and wrote it again, and a power cut at that time left it empty: the panel
++  // then started with its default settings.
++  std::string buf = tsx_serialize(this->data_);
++  if (buf == tsx_written)
++    return true;
++  const std::string tmp = this->filename_ + ".tmp";
++  int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
++  if (fd < 0) {
++    ESP_LOGE(TAG, "Failed to open preferences file for writing: %s", tmp.c_str());
+     return false;
+   }
+-
+-  for (auto &it : this->data_) {
+-    fwrite(&it.first, sizeof(uint32_t), 1, fp);
+-    uint8_t len = it.second.size();
+-    fwrite(&len, sizeof(len), 1, fp);
+-    fwrite(it.second.data(), sizeof(uint8_t), it.second.size(), fp);
++  bool ok = tsx_write_all(fd, buf) && ::fsync(fd) == 0;
++  ok = ::close(fd) == 0 && ok;
++  if (!ok || ::rename(tmp.c_str(), this->filename_.c_str()) != 0) {
++    ESP_LOGE(TAG, "Failed to write preferences file: %s", this->filename_.c_str());
++    ::unlink(tmp.c_str());
++    return false;
++  }
++  // The new name in the folder, on the flash.
++  const std::string dir = this->filename_.substr(0, this->filename_.rfind('/'));
++  int dfd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
++  if (dfd >= 0) {
++    ::fsync(dfd);
++    ::close(dfd);
+   }
+-  fclose(fp);
++  tsx_written = std::move(buf);
+   return true;
+ }
+ 
