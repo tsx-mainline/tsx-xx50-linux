@@ -17,10 +17,8 @@ pkg libstdc++
 # mDNS announcement of the API (PANEL_APP_MDNS of panel-app-board.conf)
 pkg avahi
 
-# --- packages of tsx-aports
-pkg tsx-setup
-pkg tsx-panel-app
-pkg tsx-xx50-panel-app
+# --- packages of tsx-aports: none here. mkrootfs.sh adds the meta package
+# tsx-xx50-tessera, which brings the setup page and the panel app.
 
 # --- services
 svc default dbus

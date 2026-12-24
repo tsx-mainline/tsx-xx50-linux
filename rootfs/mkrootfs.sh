@@ -93,6 +93,9 @@ case "$BOARD_FILES" in package|repo) ;; *) echo "ERROR: TSX_BOARD_FILES must be 
 PROFILE=${PROFILE:-tessera}
 sh "$HERE/profile.sh" includes "$PROFILE" >/dev/null || exit 1
 PKGS="$(sh "$HERE/profile.sh" packages "$PROFILE" "$HERE/packages.txt" | tr '\n' ' ') $(sh "$HERE/profile.sh" packages "$PROFILE" "$HERE/packages-tsx.txt" | tr '\n' ' ')"
+# The meta package of the profile, as on the xx60. It pulls the packages of the
+# profile, so apk upgrade also brings a later dependency of it to the panel.
+PKGS="$PKGS tsx-xx50-$PROFILE"
 SVC_BOOT=$(sh "$HERE/profile.sh" entries "$PROFILE" svc | awk '$1 == "boot" { print $2 }' | tr '\n' ' ')
 SVC_DEFAULT=$(sh "$HERE/profile.sh" entries "$PROFILE" svc | awk '$1 == "default" { print $2 }' | tr '\n' ' ')
 USERS=$(sh "$HERE/profile.sh" entries "$PROFILE" user | tr '\n' ' ')

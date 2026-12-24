@@ -90,6 +90,19 @@ The data partition and its settings stay.
 
 ## Packages
 
+The image installs the meta package of its profile, `tsx-xx50-console` or
+`tsx-xx50-tessera`. The meta package holds no files. It pulls the other
+packages of the profile.
+
+An image from an older build does not have the meta package, and
+`apk upgrade` does not add it. Add it one time:
+
+1. Log in to the panel as root.
+2. Run `apk update`.
+3. Run `apk add "tsx-xx50-$(cat /etc/tsx/profile 2>/dev/null || echo tessera)"`.
+
+A new root file system also has the meta package.
+
 | Package | Source | Contents |
 |---|---|---|
 | tsx-base | tsx-linux-common `base/` | `tsx-config`, the boot services (`tsx-setup`, `tsx-hostname`, `tsx-data`, `tsx-config`), the clock, the console banner |

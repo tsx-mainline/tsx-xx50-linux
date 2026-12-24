@@ -1,9 +1,9 @@
-# Packages of tsx-aports (common and xx50). mkrootfs.sh installs them from a
-# local copy of the repository tree (TSX_APK_LOCAL).
+# Packages of tsx-aports (common and xx50) that the image names itself.
+# mkrootfs.sh installs them from the published repository, or from a local copy
+# of the tree (TSX_APK_LOCAL). mkrootfs.sh also adds the meta package of the
+# profile, tsx-xx50-console or tsx-xx50-tessera. The meta package brings the
+# other packages of the profile (the board layer, the base services, the panel
+# app). So do not name them here.
+#
+# the signing key of the repository
 tsx-keys
-tsx-base
-tsx-setup
-tsx-autoupdate
-tsx-xx50-board
-tsx-panel-app
-tsx-xx50-panel-app

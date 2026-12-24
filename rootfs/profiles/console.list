@@ -47,11 +47,9 @@ pkg u-boot-tools
 pkg alsa-utils
 pkg font-terminus
 
-# --- packages of tsx-aports
+# --- packages of tsx-aports. mkrootfs.sh also adds the meta package
+# tsx-xx50-console, which brings the board layer and the base services.
 pkg tsx-keys
-pkg tsx-base
-pkg tsx-autoupdate
-pkg tsx-xx50-board
 
 # --- services
 svc boot tsx-setup

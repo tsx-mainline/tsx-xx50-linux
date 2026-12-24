@@ -59,7 +59,7 @@ want_default="dbus avahi-daemon tsx-cpufreq tsx-touch tsx-audio tsx-boot-ok tsx-
 eq "$(sh "$PS" entries tessera svc | awk '$1 == "default" { print $2 }' | sort | tr '\n' ' ')" "$(echo $want_default | tr ' ' '\n' | sort | tr '\n' ' ')" "tessera: the services of the default runlevel"
 eq "$(sh "$PS" entries tessera svc | awk '$1 == "boot" { print $2 }' | sort | tr '\n' ' ')" "consolefont tsx-config tsx-console tsx-data tsx-hostname tsx-setup " "tessera: the services of the boot runlevel"
 eq "$(sh "$PS" entries tessera user | sort | tr '\n' ' ')" "tsx-panel-app tsx-setup " "tessera: the users"
-for p in tsx-xx50-panel-app tsx-panel-app tsx-setup tsx-xx50-board libdrm libjpeg-turbo libstdc++ font-terminus evtest htop; do
+for p in tsx-keys libdrm libjpeg-turbo libstdc++ font-terminus evtest htop; do
 	sh "$PS" has tessera pkg $p && ok "tessera has package $p" || bad "tessera lacks package $p"
 done
 eq "$(sh "$PS" includes tessera)" "console tessera" "tessera holds console"
@@ -69,7 +69,7 @@ eq "$(sh "$PS" includes console)" console "console holds only itself"
 for p in tsx-xx50-panel-app tsx-panel-app tsx-setup libdrm libjpeg-turbo libstdc++ tsx-rescue-ui evtest ethtool libgpiod htop dosfstools openssh-client-default; do
 	sh "$PS" has console pkg $p && bad "console has package $p" || ok "console has no package $p"
 done
-eq "$(sh "$PS" entries console pkg | grep '^tsx-' | tr '\n' ' ')" "tsx-keys tsx-base tsx-autoupdate tsx-xx50-board " "console has four tsx packages: keys, base, autoupdate and the board layer"
+eq "$(sh "$PS" entries console pkg | grep '^tsx-' | tr '\n' ' ')" "tsx-keys " "console names one tsx package: the keys (the meta package brings the others)"
 for p in openssh-server busybox font-terminus alsa-utils python3 u-boot-tools i2c-tools chrony ifupdown-ng; do
 	sh "$PS" has console pkg $p && ok "console keeps package $p" || bad "console lacks package $p"
 done
@@ -138,6 +138,21 @@ sh "$PS" includes nothing >/dev/null 2>&1 && bad "an unknown profile is accepted
 sh "$PS" stage nothing "$T/x" >/dev/null 2>&1 && bad "stage accepts an unknown profile" || ok "stage refuses an unknown profile"
 echo 6.18.0 > "$T/kernel.release"
 out=$(PROFILE=nothing sh "$R/mkrootfs.sh" "$T" "$T/out" 2>&1) && bad "mkrootfs.sh accepts an unknown profile" || { echo "$out" | grep -q "unknown profile 'nothing'" && ok "mkrootfs.sh refuses an unknown profile" || bad "mkrootfs.sh: $out"; }
+
+echo "== mkrootfs.sh installs the meta package of the profile =="
+# A fake docker prints the package list that mkrootfs.sh gives to the build
+# container.
+mkdir -p "$T/fake"
+cat > "$T/fake/docker" <<'EOF'
+#!/bin/sh
+for a; do case $a in PKGS=*) echo "$a";; esac; done
+EOF
+chmod 755 "$T/fake/docker"
+for p in console tessera; do
+	pk=$(PATH="$T/fake:$PATH" PROFILE=$p sh "$R/mkrootfs.sh" "$T" "$T/out-$p" 2>&1 | sed -n 's/^PKGS=//p' | tr -s ' ' '\n')
+	eq "$(echo "$pk" | grep -x -c "tsx-xx50-$p")" 1 "$p: mkrootfs.sh installs tsx-xx50-$p"
+	eq "$(echo "$pk" | grep '^tsx-' | sort | tr '\n' ' ')" "tsx-keys tsx-xx50-$p " "$p: no other tsx package by name"
+done
 
 echo "== the console font =="
 font() { TSX_DT_ROOT=$T/dt-$1 sh -c ". $OV/usr/local/lib/tsx/board.sh; echo \$TSX_CONSOLE_FONT"; }

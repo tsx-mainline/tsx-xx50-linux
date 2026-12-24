@@ -85,9 +85,12 @@ selects it from the device tree compatible `crestron,tsw1050`.
 
 ## Root file system
 
-`rootfs/mkrootfs.sh` installs the Alpine packages of `rootfs/packages.txt`
-and the TSX packages of `rootfs/packages-tsx.txt` from the package
-repository. `PROFILE` picks the lines of both files, the services and the
+`rootfs/mkrootfs.sh` installs the Alpine packages of `rootfs/packages.txt`,
+the TSX packages of `rootfs/packages-tsx.txt` and the meta package of the
+profile (`tsx-xx50-console` or `tsx-xx50-tessera`) from the package
+repository. The meta package brings the other TSX packages of the profile.
+So `apk upgrade` also brings a later dependency of the meta package to the
+panel. `PROFILE` picks the lines of both files, the services and the
 users (`rootfs/profiles/console.list` and `tessera.list`, read by
 `rootfs/profile.sh`). The image owns only the files of
 `rootfs/profiles/image.list`: `/etc/inittab`, `/etc/fstab`, the profile
