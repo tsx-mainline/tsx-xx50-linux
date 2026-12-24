@@ -250,8 +250,7 @@ runin "yes" "$T/new.img" "$TGT"
 
 echo "== mount check =="
 (
-	UPDATE_CARD_LIB=1; export UPDATE_CARD_LIB
-	. "$UC"
+	. "$HERE/image/card-lib.sh"
 	printf '/dev/sdb1 /mnt ext4 rw 0 0\n/dev/mmcblk0p2 / ext4 rw 0 0\n/dev/loop10p1 /x ext4 rw 0 0\nproc /proc proc rw 0 0\n' > "$T/mounts"
 	printf 'Filename Type Size Used Priority\n/dev/sdc2 partition 1000 0 -2\n' > "$T/swaps"
 	UPDATE_CARD_MOUNTS="$T/mounts $T/swaps"

@@ -35,7 +35,7 @@ their status are in [docs/hardware.md](docs/hardware.md), "TSW-1050", and in
 | Panel app | Tessera: tiles, pages, camera tiles with a live view, screen standby, the light bars and the keys as Home Assistant entities. The Tessera add-on in Home Assistant sets the layout. See [docs/tessera.md](docs/tessera.md). |
 | Setup page | Log in with Home Assistant or the pairing code on the screen, the panel settings, live screen and light controls. |
 | Rescue system | Starts after two failed boots, from `tsx-boot-rescue`, from a `RESCUE` file on TSXLOG or with a touch held for 3 s at the boot splash. ssh login, repair tools, backup of the panel data. See [docs/recovery.md](docs/recovery.md). |
-| Updates | Automatic package updates from the TSX package repository (`tsx-autoupdate`: automatic mode 03:00 to 05:00 with the screen dark, or manual mode with Install in Home Assistant). `image/update-card.sh` for a new image on a card that keeps its data. |
+| Updates | Automatic package updates from the TSX package repository (`tsx-autoupdate`: automatic mode 03:00 to 05:00 with the screen dark, or manual mode with Install in Home Assistant). `image/write-card.sh` for the first card. `image/update-card.sh` for a new image on a card that keeps its data. |
 
 The hardware details are in [docs/hardware.md](docs/hardware.md). The
 models and their status are in [docs/compatibility.md](docs/compatibility.md).

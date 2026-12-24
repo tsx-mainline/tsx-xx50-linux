@@ -45,7 +45,8 @@ move.
 - A Linux PC with a USB card reader.
 - The image `tsx-xx50-tss752.img.gz` and its `.sha256` file in the same
   folder.
-- This repository, or a copy of `image/update-card.sh`.
+- This repository, or a copy of `image/update-card.sh` and `image/card-lib.sh`
+  in one folder.
 - Root access (`sudo`).
 - 2.1 GiB of free space in the temporary directory (`/tmp`). The script
   unpacks the image there. The unpacked image has 2128 MiB.

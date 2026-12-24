@@ -85,6 +85,12 @@ jobs:
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
         run: sh tests/test-card-tz.sh
+      - name: tests/test-write-card.sh - the first card write on image files (busybox sh)
+        run: sh tests/test-write-card.sh
+      - name: tests/test-write-card.sh - the same with dash
+        env:
+          TEST_SH: dash
+        run: dash tests/test-write-card.sh
       - name: tests/test-update-card.sh - card update on image files (busybox sh)
         run: sh tests/test-update-card.sh
       - name: tests/test-update-card.sh - the same with dash

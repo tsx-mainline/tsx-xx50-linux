@@ -107,27 +107,41 @@ source can add the key (`AUTHORIZED_KEYS`, see [build.md](build.md)).
 
 ## Write the card on Linux
 
+`image/write-card.sh` writes the image to the card. It checks the image and
+the target before the write, shows the progress, and reads the card back.
+
 1. Insert the spare SD card in the PC.
 2. Find the device name of the card:
    `lsblk -o NAME,SIZE,MODEL,TRAN`
    Look for a disk with the size of the card, for example `sdc` or `mmcblk0`.
-3. Make sure that the name is correct. The next step erases the whole device.
-   A wrong name erases a disk of your PC.
-4. If the system mounted partitions of the card, unmount them:
+3. If the system mounted partitions of the card, unmount them:
    `sudo umount /dev/sdX?*`
-5. Write the image (replace `sdX` with the device name):
-   `gzip -dc out/tsx-xx50-tss752.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress`
-6. Run `sync`. Then remove the card.
+4. Check the image and the target. This step writes nothing:
+   `sudo image/write-card.sh --dry-run out/tsx-xx50-tss752.img.gz /dev/sdX`
+5. Read the size, the model and the partitions of the target in the output.
+   Make sure that the target is the spare card. The next step erases the
+   whole device.
+6. Write the image (replace `sdX` with the device name):
+   `sudo image/write-card.sh out/tsx-xx50-tss752.img.gz /dev/sdX`
+7. Type `yes` at the question.
+8. Wait for the line `done`. Then remove the card.
+
+The script unpacks the `.gz` image into the temporary directory first. If
+that directory is too small, give another one with `--tmpdir DIR`.
+
+The script refuses a partition, a mounted or swap device, a device that LVM,
+encryption or RAID uses, and a target that is smaller than the image. These
+checks do not know which disk you want. Read the plan before you type `yes`.
 
 To put a new image on a card that already runs, and keep its data, use
-`image/update-card.sh` ([userland.md](userland.md), "Update a card").
+`image/update-card.sh` ([update-card.md](update-card.md)).
 
 ## Console profile: the ssh key
 
 The console profile has no setup page, and the root password is locked. Give
 the card a public key before the first start:
 
-1. After step 6 above, put the card in the PC again. The partition `TSXLOG`
+1. After the write, put the card in the PC again. The partition `TSXLOG`
    (FAT) opens on any PC.
 2. Write a file `SSH-KEY.TXT` in it. The file has one line: your public key,
    for example the content of `~/.ssh/id_ed25519.pub`.
