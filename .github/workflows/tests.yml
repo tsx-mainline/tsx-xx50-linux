@@ -36,7 +36,7 @@ jobs:
           ref: ${{ steps.common.outputs.ref }}
           path: tsx-linux-common
       - name: install the tools of the tests
-        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends busybox e2fsprogs device-tree-compiler
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends busybox e2fsprogs device-tree-compiler zstd
       - name: use busybox sh as sh
         run: |
           mkdir -p "$RUNNER_TEMP/sh-busybox"
@@ -75,6 +75,8 @@ jobs:
         run: sh tests/test-check-card-uboot.sh
       - name: tests/test-rescue-tools.sh - tsx-boot-rescue, tsx-boot-mainline, tsx-restore-stock (busybox sh)
         run: sh tests/test-rescue-tools.sh
+      - name: tests/test-install-rootfs.sh - sha256 and read-back of the root file system write (busybox sh)
+        run: sh tests/test-install-rootfs.sh
       - name: tests/test-init.sh - the ramdisk program, env, rescue archive, RESCUE file (armv7 Alpine container)
         run: sh tests/test-init.sh
       - name: tests/test-armv7-retry.sh - the decision of the workflow armv7-retry.yml (made-up job lists)

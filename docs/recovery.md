@@ -85,7 +85,7 @@ Log in as root with ssh: `ssh root@ADDRESS`.
 | `tsx-boot-mainline --last-good` | Copies the golden slots (the last kernel that booted well) to the normal slots first. Use it when a new kernel does not boot |
 | `tsx-boot-ok --status` | Shows the U-Boot counters |
 | `tsx-kernel-slots show` | Shows the kernel slots, the ramdisk slots and the version of the rescue system |
-| `tsx-install-rootfs SOURCE` | Writes a new root file system into p2. SOURCE is a file, an `http://` or `https://` URL, or `-` (stdin). The tool takes `rootfs.ext4`, `.gz`, `.zst` and the card parts of a release (`tsx-xx50-card-parts.tar.zst`) |
+| `tsx-install-rootfs SOURCE` | Writes a new root file system into p2. SOURCE is a file, an `http://` or `https://` URL, or `-` (stdin). The tool takes `rootfs.ext4`, `.gz`, `.zst` and the card parts of a release (`tsx-xx50-card-parts.tar.zst`). It needs the SHA256 of SOURCE and reads p2 back after the write |
 | `tsx-install-rootfs --packages` | Installs the packages of p2 again (`apk fix --reinstall` in a chroot, with the network of the rescue system) |
 | `tsx-install-rootfs --shell` | Opens a shell in a chroot of p2 |
 | `tsx-data-backup FILE` or `-` | Writes a backup of the panel data (gzip tar) |
@@ -126,12 +126,30 @@ The panel then boots the last good kernel from the normal slots. Its modules on 
 
 The tool keeps p3 (`tsxdata`). On a card with no p3, the panel data is on p2, and the tool refuses to write. Then back up the data first.
 
-1. On a card with no p3, run `ssh root@ADDRESS tsx-data-backup - > panel-data.tar.gz` on a PC.
-2. Run `ssh root@ADDRESS tsx-install-rootfs --yes - parts < tsx-xx50-card-parts.tar.zst` on the PC. On a card with no p3, add `--wipe-data`.
-3. On a card with no p3, run `ssh root@ADDRESS tsx-data-restore - < panel-data.tar.gz` on the PC.
-4. Run `ssh root@ADDRESS tsx-boot-mainline` on the PC.
+The tool needs the SHA256 of the source as it is. For the card parts of a
+release, the file `SHA256SUMS` of the release has it. Give it with
+`--sha256`. A file on the panel can have it in `SOURCE.sha256` next to it.
 
-The rescue system can also download the card parts itself: `tsx-install-rootfs --yes https://.../tsx-xx50-card-parts.tar.zst`.
+1. On a PC, check the download: `sha256sum -c --ignore-missing SHA256SUMS`.
+2. On a card with no p3, run `ssh root@ADDRESS tsx-data-backup - > panel-data.tar.gz` on the PC.
+3. Get the SHA256: `SHA=$(sha256sum < tsx-xx50-card-parts.tar.zst | cut -c1-64)`.
+4. Run `ssh root@ADDRESS tsx-install-rootfs --yes --sha256 $SHA - parts < tsx-xx50-card-parts.tar.zst` on the PC. On a card with no p3, add `--wipe-data`.
+5. On a card with no p3, run `ssh root@ADDRESS tsx-data-restore - < panel-data.tar.gz` on the PC.
+6. Run `ssh root@ADDRESS tsx-boot-mainline` on the PC.
+
+The rescue system can also download the card parts itself: `tsx-install-rootfs --yes --sha256 SHA256 https://.../tsx-xx50-card-parts.tar.zst`.
+
+The checks depend on the source:
+
+| Source | Before the write | After the write |
+|---|---|---|
+| A file on the panel | SHA256 of the file, a test unpack, the size against p2 | Read-back of p2 |
+| `-` or a URL | None. The tool cannot read the stream two times | SHA256 of the stream, then read-back of p2 |
+
+A check that fails before the write does not change p2. A check that fails
+after the write leaves p2 not usable. Run the command again. Each long step
+shows MiB and the rate. It also shows percent, except for the write of a
+stream. Give `--size BYTES`, the size of `rootfs.ext4`, to get the percent.
 
 ## Go back to the stock firmware
 

@@ -2,7 +2,8 @@
 # tsx-install-rootfs: from the rescue system, write a new root file system
 # into p2 of the boot card, or repair the packages of p2.
 #
-#   tsx-install-rootfs [--yes] [--wipe-data] SOURCE
+#   tsx-install-rootfs [--yes] [--wipe-data] [--sha256 SHA256] [--size BYTES]
+#       SOURCE [FORMAT]
 #   tsx-install-rootfs --packages [PACKAGE...]
 #   tsx-install-rootfs --shell
 #
@@ -13,7 +14,21 @@
 #                           work/rootfs.ext4). The name tells the format.
 #   - [FORMAT]              the same on stdin. FORMAT is ext4 (default), gz,
 #                           zst or parts. Example from a PC:
-#                             ssh root@<rescue-ip> tsx-install-rootfs --yes - < rootfs.ext4
+#                             ssh root@<rescue-ip> tsx-install-rootfs --yes \
+#                               --sha256 "$(sha256sum < rootfs.ext4 | cut -c1-64)" - < rootfs.ext4
+# SHA256 is the sha256 of SOURCE as it is (the compressed file or the card
+# parts, when SOURCE is one of them). A file SOURCE can have it in
+# SOURCE.sha256 next to it. A URL and stdin need --sha256.
+#   file SOURCE    the script checks SOURCE before it writes. A wrong sha256,
+#                  a damaged archive or a file system larger than p2 stops the
+#                  script, and p2 does not change.
+#   URL or stdin   the script cannot read the stream two times. It checks the
+#                  sha256 of the stream after the write. A wrong sha256 means
+#                  that p2 is not usable: run the command again.
+# After the write, the script reads p2 back and compares its sha256 with the
+# sha256 of the file system that it wrote. Each long step shows MiB, rate and
+# percent. A URL or stdin has no known length: --size BYTES (the length of
+# the unpacked file system) gives the percent of the write.
 # The script writes the file system into p2, checks it (e2fsck) and grows it
 # to fill p2 (resize2fs). p1 (TSXLOG), p3 (tsxdata, /data), the kernel slots
 # and the U-Boot env do not change. On a card without p3, the panel data is
@@ -26,19 +41,23 @@
 # packages. A package hook can write the kernel slots, as on the running
 # system. --shell opens a shell in the chroot instead.
 #
-# Env: TSX_CARD_DEV (default /dev/mmcblk0).
+# Env: TSX_CARD_DEV (default /dev/mmcblk0). TSX_HB_S (seconds between two
+# progress lines, default 15). Test hooks: TSX_FILE_CARD (the partitions can
+# be files), TSX_TOOL_PATH (PATH), TSX_RUN (/run).
 set -eu
-PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin
+PATH=${TSX_TOOL_PATH:-/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin}
+RUN=${TSX_RUN:-/run}
 DEV=${TSX_CARD_DEV:-/dev/mmcblk0}
 MNT=/run/tsx-root
 MIB=1048576
 say() { echo "tsx-install-rootfs: $*" >&2; }
 die() { say "ERROR: $*"; exit 1; }
-usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "$0"; }
 
 part() { case $DEV in *[0-9]) echo "${DEV}p$1";; *) echo "$DEV$1";; esac; }
 P2=$(part 2) P3=$(part 3)
 is_mounted() { grep -q "^$1 " /proc/mounts; }
+is_part() { [ -b "$1" ] || { [ -n "${TSX_FILE_CARD:-}" ] && [ -f "$1" ]; }; }
 
 chroot_in() {
 	[ -b "$P2" ] || die "no $P2"
@@ -61,6 +80,172 @@ chroot_out() {
 	sync
 }
 
+# ==== verified write: begin ====
+# The core has no board names. It needs say and die from the caller.
+# _vw_text NAME POS LEN SECONDS: MiB, percent, rate and time left
+_vw_text() {
+	_t_dt=$4; [ "$_t_dt" -ge 1 ] || _t_dt=1
+	_t="$1: $(($2 / 1048576))"
+	[ "$3" -le 0 ] || _t="$_t/$(($3 / 1048576))"
+	_t="$_t MiB"
+	[ "$3" -le 0 ] || _t="$_t ($(($2 * 100 / $3))%)"
+	_t_r=$(($2 * 10 / 1048576 / _t_dt))
+	_t="$_t, $((_t_r / 10)).$((_t_r % 10)) MiB/s"
+	if [ "$_t_r" -gt 0 ] && [ "$3" -gt "$2" ]; then
+		_t_l=$(( ($3 - $2) * 10 / 1048576 / _t_r ))
+		if [ "$_t_l" -ge 60 ]; then _t="$_t, about $((_t_l / 60)) min left"; else _t="$_t, about $_t_l s left"; fi
+	fi
+	echo "$_t"
+}
+# _vw_pos FD: the offset of descriptor FD of this shell (the children share it)
+_vw_pos() { sed -n 's/^pos:[[:space:]]*//p' "/proc/$$/fdinfo/$1" 2>/dev/null || true; }
+# _vw_wait PID FD NAME LEN: wait for PID. Every TSX_HB_S seconds, show the
+# offset of FD, or the elapsed time when FD is "-". Returns the status of PID.
+_vw_wait() {
+	_w_t0=$(date +%s) _w_i=0
+	while kill -0 "$1" 2>/dev/null; do
+		sleep 1
+		_w_i=$((_w_i + 1))
+		[ "$_w_i" -ge "${TSX_HB_S:-15}" ] || continue
+		_w_i=0
+		kill -0 "$1" 2>/dev/null || break
+		_w_dt=$(($(date +%s) - _w_t0))
+		_w_pos=; [ "$2" = - ] || _w_pos=$(_vw_pos "$2")
+		if [ -n "$_w_pos" ]; then say "  $(_vw_text "$3" "$_w_pos" "$4" "$_w_dt")"
+		else say "  $3: still running, $_w_dt s"; fi
+	done
+	wait "$1"
+}
+_vw_fetch() {
+	case $1 in
+	http://*|https://*) wget -q -O - "$1";;
+	-) cat;;
+	*) cat "$1";;
+	esac
+}
+# _vw_unpack FORMAT MEMBER: stdin to stdout. It reads all of stdin, so that
+# the hash of a stream covers all of it.
+_vw_unpack() {
+	case $1 in
+	ext4) cat;;
+	gz) gzip -dc;;
+	zst) zstd -dc;;
+	parts)
+		rm -f "$_vw/zstd.failed"
+		{ zstd -dc || : > "$_vw/zstd.failed"; } | { _u_rc=0; tar -xO -f - "$2" || _u_rc=$?; cat > /dev/null; exit $_u_rc; } &&
+			[ ! -e "$_vw/zstd.failed" ];;
+	esac
+}
+_vw_clean() { [ -z "${_vw:-}" ] || rm -rf "$_vw"; }
+# verified_write SOURCE FORMAT TARGET TARGET_BYTES SHA256 CONFIRM
+# SOURCE is a file, an http(s) URL or - (stdin). FORMAT is ext4, gz, zst or
+# parts (a tar.zst, VW_MEMBER names the file in it). SHA256 is the sha256 of
+# SOURCE. CONFIRM is a function of the caller that runs after the checks and
+# before the first write. It ends the script to stop. VW_SIZE (optional) is
+# the length of the unpacked stream of a URL or of stdin, for the percent.
+#   1. A file: check its sha256, and get the length and the sha256 of the
+#      unpacked data. Nothing is written when this fails.
+#   2. Run CONFIRM.
+#   3. Write the data into TARGET. A URL or stdin: hash it on the way.
+#   4. Read TARGET back and compare the sha256.
+verified_write() {
+	_src=$1 _fmt=$2 _dst=$3 _max=$4 _want=$5 _confirm=$6
+	_vw=$(mktemp -d "${RUN:-/run}/verified-write.XXXXXX") || die "cannot make a temporary directory"
+	trap _vw_clean EXIT
+	_len=${VW_SIZE:-0} _sum= _stream=1
+	case $_src in http://*|https://*|-) ;; *) _stream=0;; esac
+
+	if [ "$_stream" = 0 ]; then
+		_flen=$(wc -c < "$_src")
+		say "checking the sha256 of the source before the write"
+		_t0=$(date +%s)
+		exec 6< "$_src"
+		sha256sum <&6 > "$_vw/src.sha" &
+		_vw_wait $! 6 "source check" "$_flen" || die "cannot read $_src. Nothing was written."
+		exec 6<&-
+		say "  $(_vw_text "source checked" "$_flen" "$_flen" $(($(date +%s) - _t0)))"
+		_got=$(cut -c1-64 "$_vw/src.sha")
+		[ "$_got" = "$_want" ] || die "sha256 of $_src is $_got, expected $_want (bad download or copy?). Nothing was written."
+		if [ "$_fmt" = ext4 ]; then
+			_len=$_flen _sum=$_want
+		else
+			say "unpacking the source one time, to get the size and the sha256 of the file system"
+			mkfifo "$_vw/count"
+			_t0=$(date +%s)
+			wc -c < "$_vw/count" > "$_vw/len" &
+			_cpid=$!
+			exec 6< "$_src"
+			{ _vw_unpack "$_fmt" "${VW_MEMBER:-}" <&6 || : > "$_vw/unpack.failed"; } | tee "$_vw/count" | sha256sum > "$_vw/img.sha" &
+			_vw_wait $! 6 "unpack check" "$_flen" || die "cannot unpack $_src. Nothing was written."
+			wait $_cpid || die "cannot count the unpacked data. Nothing was written."
+			exec 6<&-
+			[ ! -e "$_vw/unpack.failed" ] || die "cannot unpack $_src (damaged archive?). Nothing was written."
+			_len=$(tr -d ' ' < "$_vw/len") _sum=$(cut -c1-64 "$_vw/img.sha")
+			say "  $(_vw_text "unpack checked" "$_flen" "$_flen" $(($(date +%s) - _t0))), $((_len / 1048576)) MiB unpacked"
+		fi
+		[ "$_len" -gt 0 ] || die "the source holds no data. Nothing was written."
+		[ "$_len" -le "$_max" ] || die "the new file system ($((_len / 1048576)) MiB) is larger than $_dst ($((_max / 1048576)) MiB). Nothing was written."
+	fi
+
+	$_confirm
+
+	say "writing the image into $_dst"
+	_t0=$(date +%s)
+	exec 7<&0
+	exec 8<> "$_dst"
+	if [ "$_stream" = 0 ]; then
+		{ _vw_fetch "$_src" | _vw_unpack "$_fmt" "${VW_MEMBER:-}" || : > "$_vw/read.failed"; } |
+			dd bs=1M conv=fsync >&8 2> "$_vw/dd" &
+		_wpid=$!
+	else
+		mkfifo "$_vw/srcpipe" "$_vw/imgpipe"
+		sha256sum < "$_vw/srcpipe" > "$_vw/src.sha" &
+		_spid=$!
+		sha256sum < "$_vw/imgpipe" > "$_vw/img.sha" &
+		_ipid=$!
+		{ _vw_fetch "$_src" <&7 || : > "$_vw/read.failed"; } | tee "$_vw/srcpipe" |
+			{ _vw_unpack "$_fmt" "${VW_MEMBER:-}" || { : > "$_vw/read.failed"; cat > /dev/null; }; } |
+			tee "$_vw/imgpipe" | dd bs=1M conv=fsync >&8 2> "$_vw/dd" &
+		_wpid=$!
+	fi
+	_rc=0; _vw_wait $_wpid 8 "written" "$_len" || _rc=$?
+	_n=$(_vw_pos 8)
+	exec 7<&- 8<&-
+	_bad="$_dst is now NOT usable: run the command again."
+	if grep -q 'No space left' "$_vw/dd"; then
+		die "the new file system is larger than $_dst ($((_max / 1048576)) MiB). $_dst is now NOT usable: write a smaller one."
+	fi
+	[ "$_rc" = 0 ] || die "the write failed (exit $_rc): $(tail -n 2 "$_vw/dd" | tr '\n' ' '). $_bad"
+	[ ! -e "$_vw/read.failed" ] || die "the source did not read or unpack completely. $_bad"
+	[ -n "$_n" ] && [ "$_n" -gt 0 ] || die "nothing written. $_bad"
+	[ "$_n" -le "$_max" ] || die "the new file system is larger than $_dst. $_bad"
+	say "  $(_vw_text "written" "$_n" "$_n" $(($(date +%s) - _t0)))"
+	if [ "$_stream" = 1 ]; then
+		wait $_spid && wait $_ipid || die "cannot hash the stream. $_bad"
+		_got=$(cut -c1-64 "$_vw/src.sha")
+		[ "$_got" = "$_want" ] || die "sha256 of the source stream is $_got, expected $_want (bad transfer?). $_bad"
+		_sum=$(cut -c1-64 "$_vw/img.sha")
+	else
+		[ "$_n" = "$_len" ] || die "wrote $_n bytes, expected $_len. $_bad"
+	fi
+
+	# Read the card, not the page cache.
+	sync
+	{ echo 3 > /proc/sys/vm/drop_caches; } 2>/dev/null || true
+	[ ! -b "$_dst" ] || blockdev --flushbufs "$_dst" 2>/dev/null || true
+	say "reading back $_n bytes"
+	_t0=$(date +%s)
+	exec 6< "$_dst"
+	head -c "$_n" <&6 | sha256sum > "$_vw/back.sha" &
+	_vw_wait $! 6 "read back" "$_n" || die "the read-back of $_dst failed. $_bad"
+	exec 6<&-
+	_got=$(cut -c1-64 "$_vw/back.sha")
+	say "  $(_vw_text "read back" "$_n" "$_n" $(($(date +%s) - _t0)))"
+	[ "$_got" = "$_sum" ] || die "sha256 of what is in $_dst is $_got, expected $_sum (bad write?). $_bad"
+	say "$_dst verified: sha256 $_sum"
+}
+# ==== verified write: end ====
+
 case "${1:-}" in
 ''|-h|--help) usage; exit 0;;
 --packages)
@@ -82,11 +267,13 @@ case "${1:-}" in
 	exit 0;;
 esac
 
-YES=0 WIPE=0
+YES=0 WIPE=0 SHA= SIZE=0
 while [ $# -gt 0 ]; do
 	case $1 in
 	--yes|-y) YES=1;;
 	--wipe-data) WIPE=1;;
+	--sha256) [ $# -ge 2 ] || die "--sha256 needs a value"; SHA=$2; shift;;
+	--size) [ $# -ge 2 ] || die "--size needs a number of bytes"; SIZE=$2; shift;;
 	-) break;;
 	-*) die "unknown option $1 (see --help)";;
 	*) break;;
@@ -95,6 +282,7 @@ while [ $# -gt 0 ]; do
 done
 [ $# -ge 1 ] || { usage; exit 2; }
 SRC=$1 FMT=${2:-}
+case $SIZE in ''|*[!0-9]*) die "--size is a number of bytes";; esac
 if [ "$SRC" != - ]; then
 	case $SRC in
 	*.tar.zst) FMT=parts;;
@@ -108,67 +296,45 @@ case $FMT in ext4|gz|zst|parts) ;; *) die "unknown format $FMT (ext4, gz, zst or
 case $SRC in
 http://*|https://*) ;;
 -) ;;
-*) [ -r "$SRC" ] || die "cannot read $SRC";;
+*) [ -f "$SRC" ] && [ -r "$SRC" ] || die "cannot read $SRC"
+	if [ -z "$SHA" ] && [ -r "$SRC.sha256" ]; then read -r SHA _ < "$SRC.sha256" || true; fi;;
 esac
+[ -n "$SHA" ] || die "no sha256 for the source: give --sha256 SHA256 (or put it in SOURCE.sha256). Nothing was written."
+echo "$SHA" | grep -qE '^[0-9a-f]{64}$' || die "$SHA is not a sha256 (64 characters, 0-9 and a-f). Nothing was written."
 
 # ---- preflight -------------------------------------------------------------
-[ -b "$P2" ] || die "no $P2 (no boot card?)"
+is_part "$P2" || die "no $P2 (no boot card?)"
 is_mounted "$P2" && die "$P2 is mounted. Unmount it first."
-P2_BYTES=$(blockdev --getsize64 "$P2")
-if [ -b "$P3" ]; then
+if [ -b "$P2" ]; then P2_BYTES=$(blockdev --getsize64 "$P2"); else P2_BYTES=$(wc -c < "$P2"); fi
+if is_part "$P3"; then
 	DATA="p3 (tsxdata) is kept"
 else
 	DATA="the card has no p3: the panel data on p2 is DELETED"
 	[ "$WIPE" = 1 ] || die "the card has no data partition, so the panel data is on p2 and the write deletes it. Back it up first (tsx-data-backup FILE), then run this again with --wipe-data, then restore it (tsx-data-restore FILE)."
 fi
-say "preflight:"
-say "  source  : $SRC (format $FMT)"
-say "  target  : $P2, $((P2_BYTES / MIB)) MiB"
-say "  data    : $DATA"
-say "  kept    : the kernel slots, the rescue slot, the U-Boot env, p1 (TSXLOG)"
-if [ "$YES" = 0 ]; then
-	[ -t 0 ] || die "no terminal for the question: use --yes"
-	printf 'Write the new root file system into %s? Type yes: ' "$P2" >&2
-	read -r ans || ans=
-	[ "$ans" = yes ] || die "not confirmed. Nothing was written."
-fi
+# Before the long check of the source: a run that cannot ask stops here.
+[ "$YES" = 1 ] || [ -t 0 ] || die "no terminal for the question: use --yes"
 
-# ---- write -----------------------------------------------------------------
-fetch() {
+confirm() {
+	say "preflight:"
 	case $SRC in
-	http://*|https://*) wget -q -O - "$SRC";;
-	-) cat;;
-	*) cat "$SRC";;
+	http://*|https://*|-) say "  source  : $SRC (format $FMT, sha256 checked after the write)";;
+	*) say "  source  : $SRC (format $FMT, sha256 ok)";;
 	esac
+	say "  target  : $P2, $((P2_BYTES / MIB)) MiB"
+	say "  data    : $DATA"
+	say "  kept    : the kernel slots, the rescue slot, the U-Boot env, p1 (TSXLOG)"
+	if [ "$YES" = 0 ]; then
+		printf 'Write the new root file system into %s? Type yes: ' "$P2" >&2
+		read -r ans || ans=
+		[ "$ans" = yes ] || die "not confirmed. Nothing was written."
+	fi
 }
-unpack() {
-	case $FMT in
-	ext4) cat;;
-	gz) gzip -dc;;
-	zst) zstd -dc;;
-	parts) zstd -dc | tar -xO -f - ./work/rootfs.ext4;;
-	esac
-}
-NAME=${P2#/dev/}
-written() { awk '{print $7 * 512}' "/sys/class/block/$NAME/stat" 2>/dev/null || echo 0; }
-W0=$(written)
+
+# ---- check, write, read back ------------------------------------------------
 T0=$(date +%s)
-say "write (the progress line shows every 5 s)"
-# ash gives a background job /dev/null as stdin: read the source on fd 7.
-exec 7<&0
-( fetch <&7 | unpack | dd of="$P2" bs=1M conv=fsync 2> /run/tsx-install-rootfs.dd ) &
-PID=$!
-while kill -0 "$PID" 2>/dev/null; do
-	sleep 5
-	w=$(( $(written) - W0 ))
-	printf 'tsx-install-rootfs:   %5d MiB written, %d s\n' $((w / MIB)) $(($(date +%s) - T0)) >&2
-done
-rc=0; wait "$PID" || rc=$?
-exec 7<&-
-sync
-grep -q 'No space left' /run/tsx-install-rootfs.dd && die "the new file system is larger than p2 ($((P2_BYTES / MIB)) MiB). p2 is now NOT usable: write a smaller one."
-[ "$rc" = 0 ] || die "the write failed (exit $rc): $(tail -n 2 /run/tsx-install-rootfs.dd | tr '\n' ' '). p2 is now NOT usable: run the command again."
-say "written: $(tail -n 1 /run/tsx-install-rootfs.dd)"
+VW_SIZE=$SIZE VW_MEMBER=./work/rootfs.ext4
+verified_write "$SRC" "$FMT" "$P2" "$P2_BYTES" "$SHA" confirm
 
 # ---- check and grow ----------------------------------------------------------
 echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true

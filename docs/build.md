@@ -160,6 +160,7 @@ MAC and the API key at start ([userland.md](userland.md), "Panel app").
 | `tests/test-init.sh` | The ramdisk program in its test mode: the U-Boot env, the rescue archive (files, links, devices, modes, damaged archives), the `RESCUE` file. With `RESCUE_IMG`, also the real rescue system | docker (an armv7 Alpine container with gcc), python3 |
 | `tests/test-rescue-tools.sh` | `tsx-boot-rescue`, `tsx-boot-mainline` and `tsx-restore-stock` with fakes and card image files | busybox, python3 |
 | `tests/test-card-tz.sh` | The time zone of a new card: `image/tz-select.sh` (the zone, `none`, the host default, the prompt), `image/data-tz.sh` (the file in the data partition, its modes, a card image file), the option `--tz` of `image/mkcard.sh` and the read of the file by `tsx-setup` | busybox, e2fsprogs, a tsx-linux-common checkout (`TSX_COMMON`) for the last check |
+| `tests/test-install-rootfs.sh` | `tsx-install-rootfs` on file system image files | e2fsprogs, zstd |
 | `tests/test-update-card.sh` | `image/update-card.sh` on small card image files | e2fsprogs for the grow checks |
 | `tests/test-armv7-retry.sh` | `ci/armv7-retry.sh`, the decision of the workflow `armv7-retry.yml`, on made-up job lists | jq |
 | `tests/test-tsw1050.sh` | Not in CI. A test of a boot path that is not part of a release. | python3, device-tree-compiler, e2fsprogs, docker |
