@@ -57,6 +57,8 @@ jobs:
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common
         run: sh tests/test-console.sh
+      - name: tests/test-kernel-pkg.sh - the kernel package in the image (busybox sh)
+        run: sh tests/test-kernel-pkg.sh
       - name: tests/test-tessera-boards.sh - the board files of Tessera, the program of the board
         env:
           TSX_COMMON: ${{ github.workspace }}/tsx-linux-common

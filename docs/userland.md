@@ -111,7 +111,7 @@ A new root file system also has the meta package.
 | tsx-panel-app | tsx-linux-common `panel-app/` | The service `tsx-panel-app`, which runs the panel app program (profile tessera) |
 | tsx-xx50-board | this repo, `rootfs/overlay` | The board layer (see below) |
 | tsx-xx50-panel-app | this repo, `tessera/` | The panel app programs for the xx50 (Tessera), one for each board (profile tessera) |
-| tsx-xx50-kernel-lts | the kernel bundle of a release of this repo | The kernel, the ramdisk (the boot splash) and the modules. Optional, see "Kernel package". |
+| tsx-xx50-kernel-lts | the kernel bundle of a release of this repo | The kernel, the ramdisk (the boot splash), the rescue system and the modules. The meta packages do not pull it. See "Kernel package". |
 | tsx-sendspin | tsx-linux-common `sendspin/` | The Sendspin player for Music Assistant. Optional, see "Sendspin". |
 
 The xx50 does not install tsx-kiosk and tsx-ha. Without tsx-kiosk, the setup
@@ -355,7 +355,40 @@ Assistant. A key press on a dark or dim screen only wakes the screen.
 
 The card image has the kernel in its raw slots and the modules in p2. An
 image update (`image/update-card.sh`) changes both. The package
-tsx-xx50-kernel-lts gives the same kernel through `apk`:
+tsx-xx50-kernel-lts gives later kernels and rescue systems through `apk`.
+
+The meta packages do not depend on it. So a panel has the package only in
+two cases:
+
+- The image build installed it. `rootfs/mkrootfs.sh` does this when the
+  package in the repository has the kernel release and the kernel commit of
+  the image. Else it copies the modules as files that no package owns, and
+  prints a WARNING.
+- You added it on the panel.
+
+Without the package, `apk upgrade` does not update the kernel or the rescue
+system. To find out if a panel has it, run
+`apk info -e tsx-xx50-kernel-lts`. The command prints the name only when the
+package is installed.
+
+To add the package on a panel:
+
+1. Log in to the panel as root.
+2. Run `apk update`.
+3. Run `apk policy tsx-xx50-kernel-lts`. The version ends in the date of the
+   kernel commit, for example `6.18.54_git20261212-r0`.
+4. Run `apk add tsx-xx50-kernel-lts`. The package writes its kernel and its
+   rescue system to the card at once. They can be older than those of your
+   image. The golden slots keep the last good kernel.
+5. Reboot the panel.
+
+The package can come from an earlier release than the image, because a
+release does not always publish a new kernel package. The package that the
+image build installs then has the same kernel commit, and the image build
+writes no slot. The card keeps the kernel and the rescue system of the image.
+The files in `/boot` come from the package, so do not write them to the slots
+by hand on such a panel. A later version of the package writes the slots with
+its own files.
 
 | File | Content |
 |---|---|
@@ -364,7 +397,7 @@ tsx-xx50-kernel-lts gives the same kernel through `apk`:
 | `/boot/tsx-xx50-rescue-lts.img` | The rescue system for the rescue slot |
 | `/lib/modules/<release>/` | The modules |
 
-At install and at upgrade, the package runs
+At install and at upgrade on a panel, the package runs
 `tsx-kernel-slots write /boot/uImage-lts-<board> /boot/uInitrd-lts`, but only
 on a TSS-752 or a TSW-1050 that runs from its card. The hook takes the
 uImage of the board from the first compatible string of the board

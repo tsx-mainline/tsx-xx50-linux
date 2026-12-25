@@ -95,7 +95,14 @@ users (`rootfs/profiles/console.list` and `tessera.list`, read by
 `rootfs/profile.sh`). The image owns only the files of
 `rootfs/profiles/image.list`: `/etc/inittab`, `/etc/fstab`, the profile
 marker `/etc/tsx/profile` and, for the console profile, the flag
-`/etc/tsx/boot-verbose`. The packages own all other panel files:
+`/etc/tsx/boot-verbose`. The packages own all other panel files (table below).
+
+The image installs the kernel package tsx-xx50-kernel-lts only when the
+package has the kernel release and the kernel commit of the kernel out folder
+(`rootfs/kernel-pkg.sh`). Else the build copies the modules and prints a
+WARNING ([userland.md](userland.md), "Kernel package"). Set
+`TSX_KERNEL_PKG=no` for a kernel tree with changes that are not committed,
+because `kernel.commit` does not show them.
 
 | Package | Source |
 |---|---|
@@ -166,6 +173,7 @@ MAC and the API key at start ([userland.md](userland.md), "Panel app").
 | `tests/test-armv7-retry.sh` | `ci/armv7-retry.sh`, the decision of the workflow `armv7-retry.yml`, on made-up job lists | jq |
 | `tests/test-tsw1050.sh` | Not in CI. A test of a boot path that is not part of a release. | python3, device-tree-compiler, e2fsprogs, docker |
 | `tests/test-profiles.sh` | The profile lists: every package in one list, the packages, services and users of each profile, the image files, `board-files.txt`, the use of the profile in `mkrootfs.sh` | busybox |
+| `tests/test-kernel-pkg.sh` | `rootfs/kernel-pkg.sh` with a made-up apk: the kernel package for the same kernel release and commit, else copied modules and a WARNING | gzip |
 | `tests/test-console.sh` | The console profile: the ssh key file of TSXLOG, the service `tsx-console`, the issue text for the login | busybox, gzip, a tsx-linux-common checkout (`TSX_COMMON`) |
 | `tests/test-tessera-boards.sh` | The board files of Tessera (the glass, the grid, the light bars), the one `tsx-hw.yaml`, `gen.py` and `build.sh` for both boards, `TSX_BOARD_ID` of `board.sh` and the choice of the program `tsx-panel-app-<board>` | python3, a tsx-linux-common checkout (`TSX_COMMON`) |
 | `tests/test-tessera-state.sh` | The screen state of Tessera (`tessera/tsx_tessera.h`, `tessera/tsx-hw.yaml`): every standby is a dark screen, the files `idled.state` and `screen.state`, and the read of `idled.state` by `tsx-autoupdate` | a C++ compiler (`CXX`, default `c++`), a tsx-linux-common checkout (`TSX_COMMON`) for the last check |
@@ -267,7 +275,9 @@ repository. The order of a release:
    assets. It skips the card parts when the repository has no xx50 packages
    of the release.
 2. Change the xx50 recipes of tsx-aports to the new tags and assets, with
-   their checksums. Its CI builds and publishes the packages.
+   their checksums. Its CI builds and publishes the packages. The recipe of
+   tsx-xx50-kernel-lts must move when `kernel/KERNEL_REV` changes. Else the
+   card parts of step 3 have no kernel package.
 3. Run `release.yml` again with the tag (images only):
    `gh workflow run release.yml -f tag=v<version>`. It builds the card parts
    from the kernel bundle of the release and the published packages.

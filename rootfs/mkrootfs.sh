@@ -30,6 +30,10 @@
 #                       apk takes the newest version of all repositories.
 #      ROOTFS_MB        size of the ext4 image in MiB (default 1536).
 #      DATA_MB          size of the empty data partition image in MiB (default 512).
+#      TSX_KERNEL_PKG   auto (default) or no. auto: the image installs the
+#                       package tsx-xx50-kernel-lts when it has the kernel of
+#                       <kernel-out-dir> (rootfs/kernel-pkg.sh). no: always
+#                       copy the modules as files that no package owns.
 #      ALPINE           Alpine branch (default v3.24).
 #      TSX_REV          the repo revision for /etc/tsx/build.txt (default: git HEAD).
 #      TSX_VARIANT      tss752 (default) or tsw1050. tsw1050 is the root file
@@ -112,7 +116,7 @@ docker run --rm --platform linux/arm/v7 \
 	-e LOCAL_APKS="${APKS:+yes}" \
 	-e VARIANT="$VARIANT" -e PROFILE="$PROFILE" -e BOARD_FILES="$BOARD_FILES" -e PKGS="$PKGS" -e SVC_BOOT="$SVC_BOOT" -e SVC_DEFAULT="$SVC_DEFAULT" \
 	-e USERS="$USERS" -e STEPS="$STEPS" -e ALPINE="$ALPINE" -e ROOTFS_MB="$ROOTFS_MB" -e DATA_MB="$DATA_MB" -e REL="$REL" -e REV="$REV" -e OWNER="$(id -u):$(id -g)" \
-	-e TSX_APK_URL="${TSX_APK_URL%/}" \
+	-e TSX_APK_URL="${TSX_APK_URL%/}" -e TSX_KERNEL_PKG="${TSX_KERNEL_PKG:-auto}" \
 	"$IMAGE" sh -euc '
 	printf "https://dl-cdn.alpinelinux.org/alpine/%s/main\nhttps://dl-cdn.alpinelinux.org/alpine/%s/community\n" $ALPINE $ALPINE > /etc/apk/repositories
 	apk add -q --no-cache e2fsprogs figlet zstd >/dev/null
@@ -152,7 +156,8 @@ docker run --rm --platform linux/arm/v7 \
 	# profiles/image.list (fstab, inittab, the profile marker, boot-verbose).
 	sh /src/profile.sh stage $PROFILE $T
 	mkdir -p $T/lib/modules $T/data $T/mnt/tsxlog $T/var/lib/misc
-	cp -a /kout/modules/lib/modules/$REL $T/lib/modules/
+	# The kernel package owns the modules when it has this kernel.
+	sh /src/kernel-pkg.sh $T /kout /tmp/repositories
 	mkdir -p $T/root/.ssh
 	chmod 700 $T/root/.ssh
 	if [ -s /keys ]; then
