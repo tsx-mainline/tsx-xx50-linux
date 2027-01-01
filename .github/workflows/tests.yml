@@ -65,6 +65,8 @@ jobs:
         run: sh tests/test-tessera-boards.sh
       - name: tests/test-tessera-bump.sh - tessera/bump.sh, the move to another Tessera tag
         run: sh tests/test-tessera-bump.sh
+      - name: tests/test-tessera-old-prs.sh - the older pull requests that tessera-watch.yml closes (made-up lists)
+        run: sh tests/test-tessera-old-prs.sh
       - name: tests/test-kernel-slots.sh - kernel slot writer on a card image file
         run: sh tests/test-kernel-slots.sh
       - name: tests/test-boot-ok.sh - U-Boot retry counters on made-up envs (armv7 Alpine container)

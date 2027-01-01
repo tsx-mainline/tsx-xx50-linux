@@ -227,6 +227,11 @@ runs `tessera/bump.sh <tag>`, commits, pushes and opens a pull request
 against `main`. It does nothing if the branch or a pull request for it
 exists, also a closed one.
 
+The new pull request replaces the older ones, because each one moves the pin
+from `main`. So the job then closes the older open pull requests that it made,
+with a comment that names the new one. `ci/tessera-old-prs.sh` lists them. It
+leaves out a pull request with a commit of a person. The branches stay.
+
 A push and a pull request made with `GITHUB_TOKEN` start no workflow. So the
 job starts `panel-app.yml` and `tests.yml` on the new branch with
 `gh workflow run` (`workflow_dispatch` is the one event that `GITHUB_TOKEN`
@@ -245,7 +250,8 @@ Actions to create and approve pull requests".
 To test the job, start it by hand (`gh workflow run tessera-watch.yml --ref
 <branch>`). The input `dry_run` is true by default. The job then prints what
 it would do and changes nothing. The test of the tag logic is
-`tests/test-tessera-bump.sh`.
+`tests/test-tessera-bump.sh`. The test of the list of older pull requests is
+`tests/test-tessera-old-prs.sh`.
 
 ## Release
 

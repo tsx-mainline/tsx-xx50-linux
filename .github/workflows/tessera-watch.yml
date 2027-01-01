@@ -6,6 +6,12 @@
 # request against main. It does nothing if that branch or a pull request for
 # it exists (open, merged or closed).
 #
+# The new pull request moves the pin from main to the newest tag, so it
+# replaces the older ones. The job closes each other open pull request that
+# the bot made from a tessera/screens-v* branch of this repository, with a
+# comment that names the new one. It keeps a pull request with a commit of a
+# person. The branches stay.
+#
 # A push and a pull request made with GITHUB_TOKEN start no other workflow.
 # So the job starts the panel-app and tests workflows itself with
 # workflow_dispatch (the one event that GITHUB_TOKEN may start). Both
@@ -99,6 +105,8 @@ jobs:
             echo "  2. commit and push it"
             echo "  3. open a pull request against main"
             echo "  4. start the workflows panel-app.yml and tests.yml on the branch"
+            echo "  5. close the older open pull requests of this job:"
+            sh ci/tessera-old-prs.sh "tessera/$LATEST" | sed 's/^/     #/'
           else
             echo "Tessera $LATEST is newer than $CURRENT. The job makes the pull request."
           fi
@@ -139,3 +147,17 @@ jobs:
           # dispatch is allowed.
           gh workflow run panel-app.yml --ref "tessera/$TAG"
           gh workflow run tests.yml --ref "tessera/$TAG"
+
+      # After the new pull request exists, so a failure above closes nothing.
+      - name: close the older pull requests
+        if: steps.check.outputs.newer == 'true' && steps.exists.outputs.found == 'false' && env.DRY_RUN != 'true'
+        env:
+          TAG: ${{ steps.check.outputs.latest }}
+        run: |
+          set -eu
+          new=$(gh pr list --head "tessera/$TAG" --state open --json number --jq '.[0].number')
+          [ -n "$new" ] || { echo "ERROR: no open pull request for tessera/$TAG" >&2; exit 1; }
+          sh ci/tessera-old-prs.sh "tessera/$TAG" > "$RUNNER_TEMP/old-prs"
+          while read -r n; do
+            gh pr close "$n" --comment "Replaced by #$new, which moves the pin to Tessera $TAG."
+          done < "$RUNNER_TEMP/old-prs"
